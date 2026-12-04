@@ -1,6 +1,6 @@
 [gd_scene load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/textures/base/characters/free_chicken_sprites.png" id="1_tex"]
+[ext_resource type="Texture2D" path="res://assets/textures/characters/chicken_v2.png" id="1_tex"]
 [ext_resource type="Script" path="res://scripts/animals/chicken.gd" id="2_chicken"]
 [ext_resource type="Resource" path="res://data/animals/chicken.tres" id="3_profile"]
 
@@ -15,7 +15,7 @@ profile = ExtResource("3_profile")
 [node name="Sprite" type="Sprite2D" parent="."]
 texture_filter = 1
 texture = ExtResource("1_tex")
-offset = Vector2(0, -7)
+offset = Vector2(0, -14)
 hframes = 4
 vframes = 2
 

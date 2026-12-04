@@ -11,4 +11,4 @@ texture = ExtResource("2_twqas")
 blocks_movement = true
 tool_hint = "石镐"
 planned_drop = &"stone"
-region_tags = Array[StringName]([&"farm", &"quarry"])
+region_tags = Array[StringName]([&"farm", &"quarry", &"highland", &"tidepool"])

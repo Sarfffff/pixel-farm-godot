@@ -11,6 +11,9 @@ const WALK_SPEED: float = 72.0
 const ACCELERATION: float = 900.0
 const FRICTION: float = 1100.0
 const TOOLS: Array[StringName] = [&"hoe", &"watering_can", &"seeds", &"axe", &"stone_pickaxe"]
+const MotionRig := preload("res://scripts/presentation/character_motion_rig.gd")
+const ParticleFx := preload("res://scripts/presentation/world_particle_fx.gd")
+const BLINK_SHEET: Texture2D = preload("res://assets/textures/characters/farmer_blink_v4.png")
 ## 工具 -> 动作动画前缀。素材里还没有单独的播种帧，先复用锄地的弯腰动作。
 const ACTION_ANIMATION: Dictionary[StringName, StringName] = {&"seeds": &"hoe"}
 ## 走上多少像素踩一步：72px/s 下约每 0.25 秒一声，接近走路节奏。
@@ -35,13 +38,25 @@ var _impact_sent: bool = false
 var _inventory: Inventory
 ## 距离上一声脚步已经走过的像素
 var _step_travel: float = 0.0
+var _motion_rig := MotionRig.new()
 
 
 func _ready() -> void:
 	_sprite.frame_changed.connect(_on_sprite_frame_changed)
 	_sprite.animation_finished.connect(_on_sprite_animation_finished)
+	_motion_rig.bind(_sprite, 14.0)
+	_motion_rig.bind_blink(BLINK_SHEET)
 	_update_animation(false)
 	_bind_inventory.call_deferred()
+
+
+func _process(delta: float) -> void:
+	var facing_row: int = 0
+	match _facing:
+		&"up": facing_row = 1
+		&"left": facing_row = 2
+		&"right": facing_row = 3
+	_motion_rig.update(delta, velocity, is_acting, WALK_SPEED, _sprite.frame, facing_row)
 
 
 func _bind_inventory() -> void:
@@ -78,7 +93,14 @@ func _physics_process(delta: float) -> void:
 		&"move_left", &"move_right", &"move_up", &"move_down"
 	)
 	if input_direction != Vector2.ZERO:
+		var prev_facing: StringName = _facing
 		_facing = _resolve_facing(input_direction)
+		# 左右急停反向时触发轻快转体弹性与小股急停尘埃
+		if ((prev_facing == &"left" and _facing == &"right") or (prev_facing == &"right" and _facing == &"left")) and velocity.length() > 35.0:
+			_motion_rig.trigger_squash(0.05)
+			var fx := get_tree().get_first_node_in_group(&"world_particle_fx") as ParticleFx
+			if fx != null:
+				fx.emit_footstep(global_position, velocity)
 		velocity = velocity.move_toward(input_direction * WALK_SPEED, ACCELERATION * delta)
 	else:
 		velocity = velocity.move_toward(Vector2.ZERO, FRICTION * delta)
@@ -226,6 +248,7 @@ func cancel_action() -> void:
 	is_acting = false
 	_impact_sent = true
 	velocity = Vector2.ZERO
+	_motion_rig.reset()
 	_sync_active_item()
 	_update_animation(false)
 
@@ -243,6 +266,7 @@ func _start_action() -> void:
 	_impact_sent = false
 	is_acting = true
 	velocity = Vector2.ZERO
+	_motion_rig.trigger_squash(-0.05)
 	action_started.emit(_action_tool, _action_cell)
 	_sprite.play(StringName("%s_%s" % [ACTION_ANIMATION.get(_action_tool, _action_tool), _facing]))
 
@@ -314,6 +338,12 @@ func _on_sprite_frame_changed() -> void:
 		impact_frame = 3
 	if is_acting and _sprite.frame == impact_frame and not _impact_sent:
 		_impact_sent = true
+		var dir := Vector2(facing_vector())
+		_motion_rig.trigger_lunge(dir, 2.2)
+		_motion_rig.trigger_squash(0.08)
+		var fx := get_tree().get_first_node_in_group(&"world_particle_fx") as ParticleFx
+		if fx != null:
+			fx.emit_tool_impact(_action_tool, global_position + dir * 13.0, dir)
 		use_requested.emit(_action_tool, _action_cell)
 
 
@@ -339,6 +369,9 @@ func _advance_footsteps(delta: float) -> void:
 
 
 func _play_step() -> void:
+	var fx := get_tree().get_first_node_in_group(&"world_particle_fx") as ParticleFx
+	if fx != null:
+		fx.emit_footstep(global_position, velocity)
 	var audio: Node = get_node_or_null("/root/AudioManager")
 	if audio == null or not audio.has_method(&"play_sfx"):
 		return

@@ -10,4 +10,4 @@ display_name = "海螺贝壳"
 texture = ExtResource("2_spp7p")
 tool_hint = "拾取"
 planned_drop = &"shell"
-region_tags = Array[StringName]([&"beach"])
+region_tags = Array[StringName]([&"harbor_town", &"beach", &"tidepool"])

@@ -10,4 +10,4 @@ display_name = "野蘑菇"
 texture = ExtResource("2_7cq6l")
 tool_hint = "拾取"
 planned_drop = &"wild_mushroom"
-region_tags = Array[StringName]([&"forest", &"wetland"])
+region_tags = Array[StringName]([&"forest", &"deep_woods", &"wetland"])

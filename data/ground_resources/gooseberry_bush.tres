@@ -1,0 +1,15 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ground_resource_data.gd" id="1_yqmci"]
+[ext_resource type="Texture2D" path="res://assets/packs/farm_style_v2/berries/gooseberry/ripe.png" id="2_7fxqf"]
+
+[resource]
+script = ExtResource("1_yqmci")
+id = &"gooseberry_bush"
+display_name = "野鹅莓丛"
+texture = ExtResource("2_7fxqf")
+visual_scale = 0.65
+blocks_movement = true
+tool_hint = "采摘"
+planned_drop = &"wild_gooseberry"
+region_tags = Array[StringName]([&"orchard_ranch", &"meadow"])

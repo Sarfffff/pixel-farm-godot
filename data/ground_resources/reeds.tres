@@ -10,4 +10,4 @@ display_name = "水边芦苇"
 texture = ExtResource("2_xjh28")
 tool_hint = "收割"
 planned_drop = &"fiber"
-region_tags = Array[StringName]([&"wetland", &"beach"])
+region_tags = Array[StringName]([&"countryside", &"harbor_town", &"wetland", &"beach", &"tidepool"])

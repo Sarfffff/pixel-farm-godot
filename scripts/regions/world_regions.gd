@@ -7,12 +7,15 @@ const Ledger = preload("res://scripts/regions/resource_ledger.gd")
 const Harvest = preload("res://scripts/regions/harvest_service.gd")
 const Interaction = preload("res://scripts/regions/region_interaction.gd")
 const Portal = preload("res://scripts/regions/region_portal.gd")
+const Station = preload("res://scripts/regions/region_station.gd")
+const ActivityService = preload("res://scripts/regions/region_activity_service.gd")
 const Layout = preload("res://scripts/world/maps/region_layout.gd")
 const RULES: Resource = preload("res://data/maps/resource_rules.tres")
 const ROUTES: Resource = preload("res://data/maps/region_routes.tres")
 var active_region: StringName = &"home"
 var ledger := Ledger.new()
 var harvest := Harvest.new()
+var activities := ActivityService.new()
 var stamina: Node
 var player: CharacterBody2D
 var _host: Node2D
@@ -56,6 +59,13 @@ func configure(host: Node2D, actor: CharacterBody2D, farm: Node2D, field: Node, 
 	harvest.current_day = func() -> int: return int(_clock.day)
 	harvest.rejected.connect(_message)
 	harvest.acted.connect(_harvest_feedback)
+	activities.inventory = bag
+	activities.spend_stamina = energy.spend
+	activities.restore_stamina = energy.restore
+	activities.current_day = func() -> int: return int(_clock.day)
+	activities.advance_minutes = _advance_clock_minutes
+	activities.last_day = int(clock.day)
+	activities.feedback.connect(_message)
 	_interaction = Interaction.new()
 	_interaction.name = "RegionInteraction"
 	_interaction.manager = self
@@ -82,6 +92,18 @@ func configure(host: Node2D, actor: CharacterBody2D, farm: Node2D, field: Node, 
 		loot.y_sort_enabled = true
 		root.get_node("World").add_child(loot)
 		_loot_nodes[id] = loot
+		for st: Dictionary in root.get_meta(&"stations", []):
+			var station := Station.new()
+			station.name = "Station_" + String(st.id)
+			station.station_id = String(st.id)
+			station.kind = StringName(st.kind)
+			station.region_id = StringName(id)
+			station.title = String(st.title)
+			station.hint_provider = activities.hint_for
+			var fp: Vector2i = st.get("footprint", Vector2i.ONE)
+			station.position = Vector2(st.cell * 16) + Vector2(fp.x * 8, fp.y * 16)
+			station.activated.connect(_on_station_activated)
+			root.get_node("World").add_child(station)
 	ledger.changed.connect(_refresh_region)
 	for region: String in ROUTES.connections:
 		for route: Array in ROUTES.connections[region]:
@@ -104,16 +126,44 @@ func configure(host: Node2D, actor: CharacterBody2D, farm: Node2D, field: Node, 
 	_update_name()
 
 
+## 组合根注入经济与界面端口：区域特色玩法不反向查找 UI 或经济节点。
+func configure_services(economy: Economy, open_shop_cb: Callable, open_orders_cb: Callable) -> void:
+	if economy != null:
+		activities.earn_coins = economy.earn
+	activities.open_shop = open_shop_cb
+	activities.open_orders = open_orders_cb
+
+
+func _advance_clock_minutes(delta: int) -> void:
+	if _clock == null or delta <= 0:
+		return
+	_clock.minutes = mini(int(_clock.minutes) + delta, int(_clock.CLOSE_MINUTES) - 10)
+	_clock.time_changed.emit(_clock.day, _clock.minutes)
+
+
+func _on_station_activated(station_id: String, kind: StringName, region_id: StringName, extra: Dictionary) -> void:
+	var ok: bool = activities.activate(station_id, kind, region_id, extra)
+	if ok:
+		var audio := get_node_or_null("/root/AudioManager")
+		if audio != null:
+			audio.play_sfx(&"harvest")
+
+
 ## 组合根注入技能端口：区域采集的体力价与劳动凭据统一走同一服务。
 func configure_labor(port: Node) -> void:
 	_labor = port
 	if port == null:
 		harvest.cost_of = Callable()
 		harvest.record_labor = Callable()
+		activities.cost_of = Callable()
+		activities.record_labor = Callable()
 		return
 	harvest.cost_of = func(rule_tool: StringName, _used: StringName, base: int) -> int:
 		return int(port.stamina_cost(_skill_action(rule_tool), base))
 	harvest.record_labor = port.record
+	activities.cost_of = func(action: StringName, _used: StringName, base: int) -> int:
+		return int(port.stamina_cost(action, base))
+	activities.record_labor = port.record
 
 
 ## 采集预检与提示共用；规则工具决定技能动作，未覆盖的工具按原价。
@@ -190,6 +240,7 @@ func home_save_position() -> Vector2:
 
 func begin_day(day: int) -> void:
 	ledger.begin_day(day, _can_regrow)
+	activities.begin_day(day)
 
 
 func _can_regrow(region: StringName, id: String) -> bool:
@@ -303,7 +354,7 @@ func _inward(side: StringName) -> Vector2:
 
 func to_dict() -> Dictionary:
 	var point: Vector2 = _house.save_position() if active_region == &"home" else player.global_position - region_origin()
-	return {"schema": 1, "current": String(active_region), "position": [point.x, point.y], "home_return": [_home_return.x, _home_return.y], "resources": ledger.to_dict()}
+	return {"schema": 1, "current": String(active_region), "position": [point.x, point.y], "home_return": [_home_return.x, _home_return.y], "resources": ledger.to_dict(), "activities": activities.to_dict()}
 
 
 func from_dict(data: Dictionary) -> void:
@@ -312,6 +363,7 @@ func from_dict(data: Dictionary) -> void:
 	if _house.is_inside():
 		_house.exit_house()
 	ledger.from_dict(data.get("resources", {}) if data.get("resources", {}) is Dictionary else {}, int(_clock.day))
+	activities.from_dict(data.get("activities", {}) if data.get("activities", {}) is Dictionary else {}, int(_clock.day))
 	for id: String in _sprites: _refresh_region(StringName(id))
 	var target: StringName = &"home"
 	if data.get("current") is String and _roots.has(data.current): target = StringName(data.current)
@@ -344,5 +396,6 @@ func _point(value: Variant, fallback: Vector2, bounds: Vector2) -> Vector2:
 
 func _exit_tree() -> void:
 	if ledger.changed.is_connected(_refresh_region): ledger.changed.disconnect(_refresh_region)
+	if activities.feedback.is_connected(_message): activities.feedback.disconnect(_message)
 	harvest.clear()
 	if is_instance_valid(_interaction): _interaction.manager = null

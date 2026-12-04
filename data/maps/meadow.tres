@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/world_region_data.gd" id="1_tl75e"]
+
+[resource]
+script = ExtResource("1_tl75e")
+id = &"meadow"
+display_name = "花海牧场"
+purpose = "野花蜂箱采蜜、野餐草甸、牧草与浆果"
+layout = &"meadow"
+seed_value = 20262316
+resource_count = 68
+resource_weights = {
+"birch_tree": 3,
+"gooseberry_bush": 4,
+"pasture_grass": 9,
+"pink_flower": 8,
+"raspberry_bush": 4,
+"yellow_flower": 8
+}

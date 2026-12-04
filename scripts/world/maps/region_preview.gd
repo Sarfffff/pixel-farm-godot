@@ -22,6 +22,7 @@ func build_map() -> void:
 	var data: Dictionary = Layout.create(profile)
 	set_meta(&"region_id", String(profile.id))
 	set_meta(&"resource_count", data.resources.size())
+	set_meta(&"stations", data.get("stations", []))
 	var ground := TileMapLayer.new()
 	ground.name = "Ground"
 	ground.tile_set = load(TILESET_PATH)
@@ -48,6 +49,24 @@ func build_map() -> void:
 	world.y_sort_enabled = true
 	world.z_index = 2
 	add_child(world)
+	for prop: Dictionary in data.get("props", []):
+		var tex: Texture2D = load(String(prop.texture))
+		if tex == null: continue
+		var sprite := Sprite2D.new()
+		sprite.name = "Prop_%d_%d" % [prop.cell.x, prop.cell.y]
+		sprite.texture = tex
+		sprite.scale = Vector2.ONE * float(prop.get("scale", 1.0))
+		var fp: Vector2i = prop.get("footprint", Vector2i.ONE)
+		sprite.position = Vector2(prop.cell * 16) + Vector2(fp.x * 8, fp.y * 16)
+		sprite.offset = Vector2(0, -tex.get_height() / 2.0)
+		if bool(prop.get("z_below", false)):
+			sprite.z_index = -1
+		world.add_child(sprite)
+		if bool(prop.get("blocks", false)):
+			var body := StaticBody2D.new()
+			body.name = "PropCollision"
+			sprite.add_child(body)
+			_add_rect(body, Rect2(-fp.x * 7, -8, fp.x * 14, 7))
 	for entry: Dictionary in data.resources:
 		var definition: Resource = entry.definition
 		var sprite := Sprite2D.new()
@@ -120,16 +139,22 @@ func _build_ui() -> void:
 	panel.add_child(box)
 	_label(box, "地图与资源预览", 10)
 	_label(box, "%s\n%s" % [profile.display_name, profile.purpose], 7)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(134, 180)
+	box.add_child(scroll)
+	var btn_box := VBoxContainer.new()
+	btn_box.add_theme_constant_override("separation", 3)
+	scroll.add_child(btn_box)
 	for index: int in Layout.REGION_IDS.size():
 		var other: Resource = load("res://data/maps/" + Layout.REGION_IDS[index] + ".tres")
 		var button := Button.new()
 		button.text = "%d  %s" % [index + 1, other.display_name]
-		button.custom_minimum_size.y = 19
+		button.custom_minimum_size = Vector2(120, 17)
 		button.add_theme_font_size_override("font_size", 7)
 		button.disabled = other.id == profile.id
 		button.pressed.connect(_switch.bind(index))
-		box.add_child(button)
-	_label(box, "WASD / 方向键走动\n1–6 切换区域\n鼠标悬停查看资源", 7)
+		btn_box.add_child(button)
+	_label(box, "WASD / 方向键走动\n1–9 或点击切换区域\n鼠标悬停查看资源", 7)
 	_inspector = _label(box, "树木和岩石有脚底碰撞\n采集与掉落尚未接入\n本预览不读取玩家存档", 7)
 	_label(box, "48×32格 · 16px地表\n固定种子 · 主路保留", 6)
 	var heading := Label.new()
@@ -162,8 +187,10 @@ func _process(_delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_1 and event.keycode <= KEY_6:
-		_switch(event.keycode - KEY_1)
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+		var idx: int = event.keycode - KEY_1
+		if idx < Layout.REGION_IDS.size():
+			_switch(idx)
 
 
 func _switch(index: int) -> void:

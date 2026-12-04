@@ -1,0 +1,18 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/world_region_data.gd" id="1_r4udy"]
+
+[resource]
+script = ExtResource("1_r4udy")
+id = &"bazaar"
+display_name = "山村集市"
+purpose = "喷泉商街、六座货摊、委托与快捷出货"
+layout = &"bazaar"
+seed_value = 20261306
+resource_count = 40
+resource_weights = {
+"berry_bush": 3,
+"birch_tree": 5,
+"pink_flower": 7,
+"yellow_flower": 7
+}

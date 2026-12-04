@@ -13,14 +13,14 @@
 | `progression/mailbox_state.gd`、`progression/mail_service.gd` | 邮件投递/阅读/附件事实、整批领取与保存端口；通过 `GameSession.mail` 供整合层调用 |
 | `progression/chapter_flow.gd`、`progression/crafting_service.gd` | 第一章正常玩法边界、来信与事件安排；固定工作台即时制作，复用唯一库存与章节资格 |
 | `progression/skill_service.gd`、`progression/skill_state.gd` | 三技能经验、等级与凭据去重的唯一事实；`progression/labor_port.gd` 把能力查询与成功凭据转发给真实劳动节点，不保存第二份经验 |
-| `placement/` | 设备放置/移动/拆除与每实例仓储用例、稳定实例编解码和可信表现工厂；`placement_input.gd` 负责暂停期间的地图选点，规则仍归服务 |
+| `placement/` | 设备放置/移动/拆除与每实例仓储用例、稳定实例编解码和可信表现工厂；`farm_placement_adapter.gd` 封装主农场地表/碰撞查询与交互分派；`placement_input.gd` 负责暂停期间的地图选点，规则仍归服务 |
 | `activities/` | 农场活动入口和独立钓鱼会话 |
-| `events/` | B2-04 一次性条件事件、同步结果用例、独立过场与对话；输入租约、相机和保存接线见[模块契约](events/README.md) |
+| `events/` | B2-04 一次性条件事件、同步结果用例、独立过场与对话；`story_world_adapter.gd` 封装世界事实/角色朝向与章节阶段适配；接线契约见[模块契约](events/README.md) |
 | `animals/` | 动物适配、鸡舍、蛋和状态机；`states/` 存可注册状态 |
 | `player/` | 玩家移动、工具动作和体力 |
 | `npcs/` | 村民与店主的场景适配 |
 | `regions/` | 正式区域入口/返回点、场景创建、工具交互、采集服务及资源纯状态；规则和路线在data/maps，接入边界见地图文档第8节 |
-| `world/farming/` | 耕地、作物和土壤连边；`farm_ground_rules.gd` 按完整植物占地查询河水、道路、桥面和坡地 |
+| `world/farming/` | 耕地、作物和土壤连边；`farm_target_probe.gd` 负责空间探测与阻挡，`farm_tool_hints.gd` 负责纯提示文案，`farm_seed_selector.gd` 负责种子选择，`farm_ground_rules.gd` 按完整植物占地查询河水、道路、桥面和坡地 |
 | `world/resources/` | 树木、石头、采矿、浆果与杂草采集 |
 | `world/interiors/` | 房屋管理、室内、门、睡觉点与箱子入口 |
 | `world/interactions/` | 世界交互适配：活动物件、订单箱、社区入口 |

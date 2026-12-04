@@ -1,5 +1,5 @@
 extends RefCounted
-## 素材顺序必须与原图及 prompts.json 对齐。
+## 素材顺序必须与原图及 prompts.json 对齐；新增资源与 14 张区域地图配置同源。
 
 const RESOURCES: Array[Array] = [
 	["twig", "落枝", false, "斧头", "wood", Vector2i.ONE],
@@ -30,12 +30,23 @@ const RESOURCES: Array[Array] = [
 	["pine_tree", "针叶树", true, "斧头", "wood", Vector2i(2, 2)],
 	["birch_tree", "白桦树", true, "斧头", "wood", Vector2i(2, 2)],
 	["willow_tree", "河岸柳树", true, "斧头", "wood", Vector2i(2, 2)],
+	["raspberry_bush", "野树莓丛", true, "采摘", "wild_raspberry", Vector2i.ONE],
+	["gooseberry_bush", "野鹅莓丛", true, "采摘", "wild_gooseberry", Vector2i.ONE],
 ]
+
 const PROFILES: Array[Dictionary] = [
-	{"id": "farm", "name": "农田与荒地", "purpose": "开垦、木石清理、生产扩张", "count": 44, "weights": {"twig": 5, "branch_pile": 3, "stump": 2, "small_stone": 5, "field_rock": 3, "weeds": 8, "pasture_grass": 5, "sapling": 2, "oak_tree": 2}},
-	{"id": "village", "name": "村庄与集市", "purpose": "交易服务、集会、可读的主路", "count": 24, "weights": {"small_stone": 2, "pink_flower": 5, "yellow_flower": 5, "pasture_grass": 2, "birch_tree": 2}},
-	{"id": "forest", "name": "林地与采集区", "purpose": "木材、蘑菇、野菜、浆果", "count": 62, "weights": {"fallen_log": 2, "hardwood_stump": 1, "sapling": 3, "fern": 6, "red_mushroom": 3, "brown_mushroom": 4, "wild_root": 3, "berry_bush": 4, "oak_tree": 3, "pine_tree": 3, "birch_tree": 2}},
-	{"id": "wetland", "name": "河岸与湿地", "purpose": "水域、钓点、芦苇和湿地采集", "count": 42, "weights": {"reeds": 8, "pasture_grass": 4, "river_pebbles": 4, "brown_mushroom": 2, "wild_root": 2, "willow_tree": 3}},
-	{"id": "quarry", "name": "山地与采石区", "purpose": "普通石材、铜铁矿和煤的层级", "count": 54, "weights": {"small_stone": 7, "field_rock": 6, "boulder": 2, "copper_node": 4, "iron_node": 2, "coal_node": 3, "pine_tree": 1}},
-	{"id": "beach", "name": "海滩与浅水岸", "purpose": "沙地、海边采集和后续海钓", "count": 34, "weights": {"shell": 8, "river_pebbles": 3, "fallen_log": 2, "twig": 2, "reeds": 2}},
+	{"id": "farm", "name": "农田与荒地", "purpose": "开垦、木石清理、荒地出货箱", "count": 58, "weights": {"twig": 5, "branch_pile": 3, "stump": 2, "small_stone": 5, "field_rock": 3, "weeds": 8, "pasture_grass": 7, "sapling": 2, "oak_tree": 3}},
+	{"id": "village", "name": "村庄与集市", "purpose": "喷泉广场、货摊交易、委托板与出货", "count": 38, "weights": {"small_stone": 2, "pink_flower": 6, "yellow_flower": 6, "pasture_grass": 3, "birch_tree": 4}},
+	{"id": "bazaar", "name": "山村集市", "purpose": "喷泉商街、六座货摊、委托与快捷出货", "count": 40, "weights": {"pink_flower": 7, "yellow_flower": 7, "berry_bush": 3, "birch_tree": 5}},
+	{"id": "countryside", "name": "梯田农庄", "purpose": "风车农舍、围栏作物行、水渠与出货箱", "count": 56, "weights": {"wild_root": 7, "pasture_grass": 8, "reeds": 5, "willow_tree": 3, "oak_tree": 3, "twig": 2, "pink_flower": 4}},
+	{"id": "orchard_ranch", "name": "牧野果林", "purpose": "网格果林、三色浆果、蜂箱采蜜与围栏牧场", "count": 64, "weights": {"oak_tree": 3, "berry_bush": 4, "raspberry_bush": 5, "gooseberry_bush": 5, "pasture_grass": 10, "yellow_flower": 3}},
+	{"id": "harbor_town", "name": "渔村码头", "purpose": "海岸灯塔、海产货摊、栈桥海钓与渔船", "count": 42, "weights": {"shell": 8, "river_pebbles": 5, "reeds": 5, "fallen_log": 2, "pink_flower": 4, "birch_tree": 3}},
+	{"id": "forest", "name": "林地与采集区", "purpose": "浓密林冠、营火歇脚、蘑菇野菜浆果", "count": 76, "weights": {"fallen_log": 2, "hardwood_stump": 2, "sapling": 3, "fern": 7, "red_mushroom": 4, "brown_mushroom": 5, "wild_root": 3, "berry_bush": 4, "oak_tree": 4, "pine_tree": 4, "birch_tree": 2}},
+	{"id": "deep_woods", "name": "幽深古林", "purpose": "古林神龛祈福、营火休整、硬木与菌菇", "count": 78, "weights": {"hardwood_stump": 3, "fallen_log": 3, "oak_tree": 5, "pine_tree": 5, "fern": 7, "red_mushroom": 6, "brown_mushroom": 6, "wild_root": 4, "raspberry_bush": 4}},
+	{"id": "wetland", "name": "河岸与湿地", "purpose": "河岸垂钓、营火歇脚、芦苇柳林采集", "count": 58, "weights": {"reeds": 9, "pasture_grass": 5, "river_pebbles": 5, "brown_mushroom": 3, "wild_root": 3, "willow_tree": 4}},
+	{"id": "quarry", "name": "山地与采石区", "purpose": "矿区熔炉冶炼、矿车营地、铜铁煤开采", "count": 66, "weights": {"small_stone": 7, "field_rock": 6, "boulder": 3, "copper_node": 5, "iron_node": 3, "coal_node": 4, "pine_tree": 2}},
+	{"id": "highland", "name": "高地矿脉", "purpose": "双座熔炉冶炼、三矿坑高阶矿石与营火", "count": 72, "weights": {"field_rock": 5, "boulder": 4, "copper_node": 7, "iron_node": 6, "coal_node": 5, "pine_tree": 3}},
+	{"id": "beach", "name": "海滩与浅水岸", "purpose": "海滩钓点、沙滩营火、贝壳漂木采集", "count": 48, "weights": {"shell": 9, "river_pebbles": 4, "fallen_log": 2, "twig": 2, "reeds": 4}},
+	{"id": "meadow", "name": "花海牧场", "purpose": "野花蜂箱采蜜、野餐草甸、牧草与浆果", "count": 68, "weights": {"pink_flower": 8, "yellow_flower": 8, "pasture_grass": 9, "gooseberry_bush": 4, "raspberry_bush": 4, "birch_tree": 3}},
+	{"id": "tidepool", "name": "礁石潮汐湾", "purpose": "潮汐湾垂钓、搁浅渔船、营火与礁滩采集", "count": 56, "weights": {"shell": 9, "river_pebbles": 7, "reeds": 7, "fallen_log": 2, "field_rock": 2}},
 ]

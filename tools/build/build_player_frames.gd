@@ -10,20 +10,17 @@ extends SceneTree
 ## 运行方式：
 ##   godot --headless --path e:/my-ai-game --script res://tools/build/build_player_frames.gd
 
-const SHEET_PATH := "res://assets/textures/base/characters/basic_charakter_spritesheet.png"
+const SHEET_PATH := "res://assets/textures/characters/farmer_walk_v4.png"
 const OUT_PATH := "res://scenes/player/player_frames.tres"
-const ACTION_SHEET := preload("res://assets/textures/base/characters/basic_charakter_actions.png")
-const NEW_ACTIONS := preload("res://assets/textures/characters/farmer_actions_v3.png")
-const PICKAXE_ACTIONS: Texture2D = preload("res://assets/textures/characters/stone_pickaxe_actions_v1.png")
-const HELD_TOOLS: Texture2D = preload("res://assets/textures/characters/held_tools_v1.png")
+const NEW_ACTIONS := preload("res://assets/textures/characters/farmer_actions_v4.png")
+const PICKAXE_ACTIONS: Texture2D = preload("res://assets/textures/characters/farmer_pickaxe_v4.png")
 const TOOLS: Array[StringName] = [&"hoe", &"watering_can", &"seeds", &"axe", &"stone_pickaxe"]
 
-const ORIGIN := 16
-const STEP := 48
-const FRAME_SIZE := 16
+const FRAME_SIZE := 32
 
 const ROW_DIRECTIONS: Array[StringName] = [&"down", &"up", &"left", &"right"]
-const WALK_FPS := 8.0
+const WALK_ORDER: Array[int] = [1, 2, 3, 0]
+const WALK_FPS := 7.5
 const IDLE_FPS := 1.0
 
 
@@ -50,43 +47,30 @@ func _init() -> void:
 		frames.add_animation(walk_name)
 		frames.set_animation_speed(walk_name, WALK_FPS)
 		frames.set_animation_loop(walk_name, true)
-		for col in 4:
+		for col: int in WALK_ORDER:
 			frames.add_frame(walk_name, _make_atlas(sheet, row, col))
 
-	# 新图集 32×32 独立姿势，锄地向下挖、挥斧横向砍；水壶沿用原素材。
+	# 统一 32×32 人类农夫劳作动作：hoe(0..3)、axe(4..7)、watering_can(8..11)。
+	# 采用清晰蓄力 -> 干脆命中 -> 利落收势的 12 原则节奏。
 	for tool: String in ["hoe", "watering_can", "axe"]:
-		var first_row: int = {"axe": 0, "hoe": 4, "watering_can": 8}[tool]
+		var first_row: int = {"hoe": 0, "axe": 4, "watering_can": 8}[tool]
+		var durations: Array[float] = [0.6, 1.2, 1.1, 1.0]
+		if tool == "axe":
+			durations = [0.6, 1.3, 1.1, 1.1]
+		elif tool == "watering_can":
+			durations = [0.8, 1.6, 1.5, 0.9]
 		for row in ROW_DIRECTIONS.size():
 			var action := StringName("%s_%s" % [tool, ROW_DIRECTIONS[row]])
 			frames.add_animation(action)
 			frames.set_animation_loop(action, false)
 			frames.set_animation_speed(action, 10.0)
-			if tool != "watering_can":
-				var action_row: int = row + (4 if tool == "axe" else 0)
-				var durations: Array[float] = [0.8, 0.8, 1.2, 1.6]
-				if tool == "axe":
-					durations = [1.0, 0.9, 1.2, 1.5]
-				for phase in 4:
-					var atlas := AtlasTexture.new()
-					atlas.atlas = NEW_ACTIONS
-					atlas.region = Rect2(phase * 32, action_row * 32, 32, 32)
-					frames.add_frame(action, atlas, durations[phase])
-				continue
-			var reversed: bool = tool == "watering_can" or (tool == "hoe" and row == 1)
-			var poses: Array[int] = [0, 1]
-			if reversed:
-				poses = [1, 0]
-			for phase in 3:
+			for phase in 4:
 				var atlas := AtlasTexture.new()
-				atlas.atlas = ACTION_SHEET
-				atlas.region = Rect2(poses[mini(phase, 1)] * 48, (first_row + row) * 48, 48, 48)
-				var duration: float = 1.6 if phase == 0 else 0.8
-				if tool == "watering_can":
-					duration = 1.2 if phase == 0 else 1.5
-				frames.add_frame(action, atlas, duration)
-			frames.add_frame(action, _make_atlas(sheet, row, 0), 1.2)
+				atlas.atlas = NEW_ACTIONS
+				atlas.region = Rect2(phase * FRAME_SIZE, (first_row + row) * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE)
+				frames.add_frame(action, atlas, durations[phase])
 
-	var pickaxe_durations: Array[float] = [0.6, 0.9, 1.4, 0.7, 0.8, 1.2]
+	var pickaxe_durations: Array[float] = [0.5, 0.8, 1.4, 0.9, 0.9, 0.9]
 	for row: int in ROW_DIRECTIONS.size():
 		var action: StringName = StringName("stone_pickaxe_%s" % ROW_DIRECTIONS[row])
 		frames.add_animation(action)
@@ -95,7 +79,7 @@ func _init() -> void:
 		for phase: int in 6:
 			var atlas: AtlasTexture = AtlasTexture.new()
 			atlas.atlas = PICKAXE_ACTIONS
-			atlas.region = Rect2(phase * 32, row * 32, 32, 32)
+			atlas.region = Rect2(phase * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE)
 			frames.add_frame(action, atlas, pickaxe_durations[phase])
 
 	for tool_index: int in TOOLS.size():
@@ -105,11 +89,11 @@ func _init() -> void:
 				frames.add_animation(animation)
 				frames.set_animation_speed(animation, WALK_FPS if state == "walk" else IDLE_FPS)
 				frames.set_animation_loop(animation, state == "walk")
-				for phase: int in (4 if state == "walk" else 1):
-					var atlas: AtlasTexture = AtlasTexture.new()
-					atlas.atlas = HELD_TOOLS
-					atlas.region = Rect2(phase * 32, (tool_index * 4 + row) * 32, 32, 32)
-					frames.add_frame(animation, atlas)
+				if state == "walk":
+					for col: int in WALK_ORDER:
+						frames.add_frame(animation, _make_atlas(sheet, row, col))
+				else:
+					frames.add_frame(animation, _make_atlas(sheet, row, 0))
 
 	var err := ResourceSaver.save(frames, OUT_PATH)
 	print("[build_player_frames] saved=%s err=%d animations=%d" % [OUT_PATH, err, frames.get_animation_names().size()])
@@ -119,10 +103,5 @@ func _init() -> void:
 func _make_atlas(sheet: Texture2D, row: int, col: int) -> AtlasTexture:
 	var atlas := AtlasTexture.new()
 	atlas.atlas = sheet
-	atlas.region = Rect2(
-		ORIGIN + col * STEP,
-		ORIGIN + row * STEP,
-		FRAME_SIZE,
-		FRAME_SIZE
-	)
+	atlas.region = Rect2(col * FRAME_SIZE, row * FRAME_SIZE, FRAME_SIZE, FRAME_SIZE)
 	return atlas

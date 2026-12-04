@@ -10,4 +10,4 @@ display_name = "河滩卵石"
 texture = ExtResource("2_p26f2")
 tool_hint = "拾取"
 planned_drop = &"stone"
-region_tags = Array[StringName]([&"wetland", &"beach"])
+region_tags = Array[StringName]([&"harbor_town", &"wetland", &"beach", &"tidepool"])

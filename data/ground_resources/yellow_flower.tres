@@ -10,4 +10,4 @@ display_name = "黄色野花"
 texture = ExtResource("2_1txap")
 tool_hint = "拾取"
 planned_drop = &"wild_flower"
-region_tags = Array[StringName]([&"village"])
+region_tags = Array[StringName]([&"village", &"bazaar", &"orchard_ranch", &"meadow"])

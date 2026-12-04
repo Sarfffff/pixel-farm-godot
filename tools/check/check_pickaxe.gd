@@ -70,7 +70,7 @@ func _check_frames() -> void:
 			_check(atlas != null, "atlas frame exists")
 			if atlas == null:
 				continue
-			_check(atlas.atlas.resource_path == "res://assets/textures/characters/stone_pickaxe_actions_v1.png", "does not reuse hoe or axe art")
+			_check(atlas.atlas.resource_path == "res://assets/textures/characters/farmer_pickaxe_v4.png", "does not reuse hoe or axe art")
 			var image: Image = atlas.get_image()
 			_check(image.get_size() == Vector2i(32, 32), "32px action frame")
 			_check(image.get_used_rect().size != Vector2i.ZERO, "frame is not empty")

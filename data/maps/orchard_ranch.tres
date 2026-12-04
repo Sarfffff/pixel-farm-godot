@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/world_region_data.gd" id="1_j4nsc"]
+
+[resource]
+script = ExtResource("1_j4nsc")
+id = &"orchard_ranch"
+display_name = "牧野果林"
+purpose = "网格果林、三色浆果、蜂箱采蜜与围栏牧场"
+layout = &"orchard_ranch"
+seed_value = 20261508
+resource_count = 64
+resource_weights = {
+"berry_bush": 4,
+"gooseberry_bush": 5,
+"oak_tree": 3,
+"pasture_grass": 10,
+"raspberry_bush": 5,
+"yellow_flower": 3
+}

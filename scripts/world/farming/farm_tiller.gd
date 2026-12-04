@@ -5,6 +5,9 @@ signal action_completed(tool: StringName, cell: Vector2i)
 
 const FarmSnapshotCodec := preload("res://scripts/persistence/farm_snapshot_codec.gd")
 const SoilAutotile := preload("res://scripts/world/farming/soil_autotile.gd")
+const FarmTargetProbe := preload("res://scripts/world/farming/farm_target_probe.gd")
+const FarmToolHints := preload("res://scripts/world/farming/farm_tool_hints.gd")
+const FarmSeedSelector := preload("res://scripts/world/farming/farm_seed_selector.gd")
 const ToolEffect := preload("res://scripts/presentation/tool_effect.gd")
 const MiningInteraction: Script = preload("res://scripts/world/resources/mining_interaction.gd")
 const CropScene := preload("res://scenes/world/crop.tscn")
@@ -30,10 +33,6 @@ const SFX_FOR_TOOL := {
 }
 ## 种植区允许独立开新田；建筑、水体、树干等障碍不允许开垦。
 const TILLABLE := Rect2i(16, 5, 14, 10)
-## 道具贴图判定内缩量，避免贴图边缘刚好压在格线上时把相邻格也算成遮挡。
-const PROP_INSET: float = 2.0
-## 格内判定框：比整格收 1px，避免相邻格的分界处来回摆动。
-const CELL_INSET: float = 1.0
 const INITIAL_PLOTS: Array[Rect2i] = [
 	Rect2i(18, 6, 4, 3), Rect2i(23, 6, 4, 3),
 	Rect2i(18, 10, 4, 3), Rect2i(23, 10, 4, 3),
@@ -63,9 +62,8 @@ var _crops: Dictionary[Vector2i, Crop] = {}
 var _crop_definitions: Dictionary[StringName, CropData] = {}
 var _locked_cell: Vector2i
 var _locked_tree: Sprite2D
-## 玩家用 Q/E 手选的种子；空表示跟着背包顺序走。
-var _selected_seed: StringName = &""
-var _query_shape: RectangleShape2D
+var _probe := FarmTargetProbe.new()
+var _seeds := FarmSeedSelector.new()
 var _show_area: bool = false
 var _water_previews: Array[Line2D] = []
 ## 收获提交和所有同步通知共享一把锁，不能在观察者中换格再次收获。
@@ -87,8 +85,7 @@ func _ready() -> void:
 	_soil.tile_set = SoilAutotile.make_tileset()
 	_watered.tile_set = _soil.tile_set
 	_fringe.clear()
-	_query_shape = RectangleShape2D.new()
-	_query_shape.size = Vector2(14, 14)
+	_probe.configure(_soil, _world, [_paths, _bridges, _hills, _water_layer])
 	for plot in INITIAL_PLOTS:
 		for y in range(plot.position.y, plot.end.y):
 			for x in range(plot.position.x, plot.end.x):
@@ -107,6 +104,10 @@ func _ready() -> void:
 	_player = _world.get_node_or_null("Player") as CharacterBody2D
 	if _player != null:
 		_player.interaction = self
+
+
+func _exit_tree() -> void:
+	_probe.release()
 
 
 func _physics_process(_delta: float) -> void:
@@ -151,14 +152,12 @@ func interaction_hint(tool: StringName) -> String:
 	if _player == null:
 		return ""
 	if _player.is_acting:
-		match tool:
-			&"hoe": return "正在开垦…"
-			&"watering_can": return "正在浇水…"
-			&"axe": return "正在砍伐…"
-			&"stone_pickaxe": return "正在挥镐碎石…"
+		var acting: String = FarmToolHints.acting_hint(tool)
+		if not acting.is_empty():
+			return acting
 	var faced_crop: Crop = _crops.get(target_cell()) as Crop
 	if faced_crop != null and faced_crop.withered:
-		return "%s 已枯萎 · 按 F 免费清理" % faced_crop.data.display_name
+		return FarmToolHints.crop_hint(faced_crop, tool)
 	if not _has_stamina(tool):
 		return "体力不够 · 按 F 回屋睡觉"
 	var cell: Vector2i = resolve_target(tool)
@@ -172,92 +171,40 @@ func interaction_hint(tool: StringName) -> String:
 	if crop == null:
 		crop = _crops.get(cell) as Crop
 	if crop != null:
-		var crop_name: String = crop.data.display_name if crop.data != null else "作物"
-		if crop.withered:
-			return "%s 已枯萎 · 按 F 免费清理" % crop_name
-		if crop.is_mature():
-			return "%s 已成熟 · 按 F 收获" % crop_name
-		if crop.data.regrow_days > 0 or not crop.data.stage_days.is_empty():
-			return "%s · %s还需 %d 晚 · %s" % [crop_name, "复收" if crop.regrowing else "成熟", crop.watered_nights_remaining(), "今天已浇水" if crop.watered else "切换水壶浇水"]
-		if tool == &"watering_can":
-			if crop.watered:
-				return "今天已经浇过水 · 明天再浇"
-			return "给%s浇水 · 空格 / 左键" % crop_name
-		return "%s 正在生长 · 切换水壶浇水" % crop_name
-	return _tool_hint(tool, cell)
-
-
-func _tool_hint(tool: StringName, cell: Vector2i) -> String:
-	match tool:
-		&"hoe":
-			if not TILLABLE.has_point(cell):
-				return "种植区外 · 请在虚线范围内开垦"
-			if _soil_state.has(cell):
-				return "已经开垦 · 切种子袋播种"
-			match _block_reason(cell):
-				&"ground":
-					return "地面已铺小路或桥面 · 换一格开垦"
-				&"prop":
-					return "上方有树冠或杂物遮挡 · 换一格开垦"
-				&"body":
-					return "地面有障碍 · 避开建筑、石头与树桩"
-			return "可以开垦 · 空格 / 左键"
-		&"watering_can":
-			if not _soil_state.has(cell):
-				return "这里还未开垦 · 先使用锄头"
-			return "这片地还没有作物 · 先播种再浇水"
-		&"seeds":
-			if not _soil_state.has(cell):
-				return "先用锄头开垦这一格"
-			if _seed_id() == &"":
-				return "背包里没有种子 · 按 B 打开背包"
-			var seed_crop := _seed_crop()
-			if seed_crop != null and not seed_crop.grows_in(_current_season()):
-				return "%s 只在 %s 种，现在是%s季" % [
-					seed_crop.display_name, seed_crop.seasons_text(), _season_name(),
-				]
-			return "播种 %s · 空格 / 左键" % _seed_label()
-		&"axe":
-			var tree: Sprite2D = _axe_target(cell)
-			if tree != null and not tree.blocked_reason().is_empty():
-				return tree.blocked_reason()
-			if _tree_at(cell) != null:
-				return "可以砍树 · 空格 / 左键"
-			if _stump_at(cell) != null:
-				return "可以清除树桩 · 空格 / 左键"
-			return "面向树干或树桩使用"
-	return ""
+		return FarmToolHints.crop_hint(crop, tool)
+	var axe_node: Sprite2D = _axe_target(cell) if tool == &"axe" else null
+	var axe_blocked: String = axe_node.blocked_reason() if axe_node != null else ""
+	return FarmToolHints.empty_cell_hint(
+		tool,
+		TILLABLE.has_point(cell),
+		_soil_state.has(cell),
+		_block_reason(cell) if tool == &"hoe" else &"",
+		_seed_id() if tool == &"seeds" else &"",
+		_seed_crop() if tool == &"seeds" else null,
+		_seed_label() if tool == &"seeds" else "种子",
+		_current_season(),
+		_season_name(),
+		axe_blocked,
+		_tree_at(cell) != null if tool == &"axe" else false,
+		_stump_at(cell) != null if tool == &"axe" else false
+	)
 
 
 func target_cell() -> Vector2i:
-	return base_cell() + _player.facing_vector()
+	return _probe.target_cell(_player)
 
 
 ## 脚底所在格（向上 1px，避免站在格线时朝上和朝下出现相差一格的错觉）。
 func base_cell() -> Vector2i:
-	return _soil.local_to_map(_soil.to_local(_player.global_position - Vector2(0, 1)))
+	return _probe.base_cell(_player)
 
 
 ## 工具真正作用的格子：面前一格可用就用它，否则在身边一圈里挑最顺手的一格。
-##
-## 只对锄地和水壶生效——播种必须站在目标格前，避免把种子撒错格。
 func resolve_target(tool: StringName) -> Vector2i:
-	var front: Vector2i = target_cell()
-	if not _area_tool(tool) or _can_use_for(tool, front):
-		return front
-	var base: Vector2i = base_cell()
-	for offset: Vector2i in _neighbor_order():
-		var candidate: Vector2i = base + offset
-		if _can_use_for(tool, candidate):
-			return candidate
-	return front
+	return _probe.resolve_target(tool, _player, _can_use_for)
 
 
-func _area_tool(tool: StringName) -> bool:
-	return tool == &"hoe" or tool == &"watering_can" or tool == &"interact"
-
-
-## 身边（面前优先，其次一圈）有没有成熟作物可收：玩家用 E 时先问这个。
+## 身边（面前优先，其次一圈）有没有成熟作物可收：玩家用 F 时先问这个。
 func has_harvest_target() -> bool:
 	if _player == null:
 		return false
@@ -269,23 +216,6 @@ func _can_use_for(tool: StringName, cell: Vector2i) -> bool:
 	if tool == &"interact":
 		return can_interact(cell)
 	return can_use(tool, cell)
-
-
-## 面前 → 斜前 → 左右 → 斜后 → 身后：越顺手的越先选。
-func _neighbor_order() -> Array[Vector2i]:
-	var facing: Vector2i = _player.facing_vector()
-	var side_a := Vector2i(facing.y, -facing.x)
-	var side_b := Vector2i(-facing.y, facing.x)
-	return [
-		facing,
-		facing + side_a,
-		facing + side_b,
-		side_a,
-		side_b,
-		facing - side_a,
-		facing - side_b,
-		-facing,
-	]
 
 
 func can_use(tool: StringName, cell: Vector2i) -> bool:
@@ -315,113 +245,32 @@ func can_use(tool: StringName, cell: Vector2i) -> bool:
 func _is_tillable(cell: Vector2i) -> bool:
 	if not TILLABLE.has_point(cell) or _soil_state.has(cell) or _crops.has(cell):
 		return false
-	return not _is_blocked(cell)
+	return _block_reason(cell) == &""
 
 
-func _is_blocked(cell: Vector2i) -> bool:
-	return _block_reason(cell) != &""
-
-
-## 不可开垦的三类原因，顺序即提示优先级：
-## ground=该格已铺路面/桥面/水面，prop=道具贴图盖住了这一格，body=物理障碍。
+## 兼容委托入口：空间阻挡、碰撞与树干/树桩探测均由 FarmTargetProbe 负责。
 func _block_reason(cell: Vector2i) -> StringName:
-	for patch: Node2D in get_tree().get_nodes_in_group(&"forage_patch"):
-		if _soil.local_to_map(_soil.to_local(patch.global_position)) == cell:
-			return &"prop"
-	if _has_ground_overlay(cell):
-		return &"ground"
-	if _has_prop_overlay(cell):
-		return &"prop"
-	if _has_body(cell):
-		return &"body"
-	return &""
+	return _probe.block_reason(cell, _player)
 
 
-## 路面、桥面、坡地与水面都是既有场地，不允许在上面翻地。
 func _has_ground_overlay(cell: Vector2i) -> bool:
-	for layer: TileMapLayer in [_paths, _bridges, _hills, _water_layer]:
-		if layer != null and layer.get_cell_source_id(cell) != -1:
-			return true
-	return false
+	return _probe.has_ground_overlay(cell)
 
 
-## 树冠、屋檐等画在上方的像素压住该格时也不允许开垦，
-## 否则能在树底下凭空多出一块田，看起来像穿模。
-func _has_prop_overlay(cell: Vector2i) -> bool:
-	if _world == null:
-		return false
-	var cell_rect: Rect2 = Rect2(
-		_soil.to_global(_soil.map_to_local(cell)) - Vector2(8.0 - CELL_INSET, 8.0 - CELL_INSET),
-		Vector2(TILE_SIZE - CELL_INSET * 2.0, TILE_SIZE - CELL_INSET * 2.0)
-	)
-	for child: Node in _world.get_children():
-		var sprite := child as Sprite2D
-		# 作物生长在耕地上方，不属于阻挡开垦的道具。
-		if sprite == null or sprite is Crop or sprite.get_meta(&"felled", false):
-			continue
-		# 会走动的角色（NPC），站过来一会儿就会走开，不该把这块地永久锁死。
-		# 双重判断：组名 + 交互接口，任一命中就跳过，改脚本或改名都不会漏。
-		if sprite.is_in_group(&"world_actor") or sprite.has_method(&"player_in_range"):
-			continue
-		if _sprite_rect(sprite).intersects(cell_rect):
-			return true
-	return false
-
-
-## 道具贴图的全局矩形（考虑 offset、region 与变换），四周内缩避免贴边误判。
-func _sprite_rect(sprite: Sprite2D) -> Rect2:
-	var rect: Rect2 = preload("res://scripts/presentation/visible_sprite_bounds.gd").local_rect(sprite)
-	if rect.size.x > PROP_INSET * 2.0 and rect.size.y > PROP_INSET * 2.0:
-		rect = rect.grow(-PROP_INSET)
-	var top_left: Vector2 = sprite.to_global(rect.position)
-	var bottom_right: Vector2 = sprite.to_global(rect.end)
-	return Rect2(top_left, bottom_right - top_left).abs()
-
-
-## 建筑、石头、树干与树桩靠真实碰撞体拦截。
 func _has_body(cell: Vector2i) -> bool:
-	var query := PhysicsShapeQueryParameters2D.new()
-	query.shape = _query_shape
-	query.transform = Transform2D(0.0, _soil.to_global(_soil.map_to_local(cell)))
-	query.collision_mask = 1
-	query.collide_with_areas = false
-	if _player != null:
-		query.exclude = [_player.get_rid()]
-	return not get_world_2d().direct_space_state.intersect_shape(query, 1).is_empty()
+	return _probe.has_body(cell, _player)
 
 
-## 目标格上的树干（还没倒下的树）。
 func _tree_at(cell: Vector2i) -> Sprite2D:
-	return _choppable_at(cell, false)
+	return _probe.tree_at(cell)
 
 
-## 目标格上的树桩（已倒下、还没连根清掉）。
 func _stump_at(cell: Vector2i) -> Sprite2D:
-	return _choppable_at(cell, true)
+	return _probe.stump_at(cell)
 
 
-## 斧头目标：优先砍树干，没有树干时退到清树桩。
 func _axe_target(cell: Vector2i) -> Sprite2D:
-	var trunk: Sprite2D = _choppable_at(cell, false)
-	return trunk if trunk != null else _choppable_at(cell, true)
-
-
-func _choppable_at(cell: Vector2i, want_stump: bool) -> Sprite2D:
-	# 树根落在格线时，接受接触该目标格的树干，避免一侧永远无法命中。
-	var center: Vector2 = _soil.to_global(_soil.map_to_local(cell))
-	var nearest: Sprite2D
-	var nearest_distance: float = INF
-	for candidate: Node in get_tree().get_nodes_in_group(&"choppable"):
-		var tree := candidate as Sprite2D
-		if tree == null or tree.is_felled != want_stump or tree.get_meta(&"cleared", false):
-			continue
-		var trunk: Vector2 = tree.global_position - Vector2(0, 3)
-		var difference: Vector2 = (trunk - center).abs()
-		var distance: float = trunk.distance_squared_to(center)
-		if difference.x <= 12 and difference.y <= 12 and distance < nearest_distance:
-			nearest = tree
-			nearest_distance = distance
-	return nearest
+	return _probe.axe_target(cell)
 
 
 func _on_action_started(tool: StringName, cell: Vector2i) -> void:
@@ -585,7 +434,7 @@ func finish_day(rainy: bool, sprinkled: Array[Vector2i] = []) -> void:
 				sprinkled_count += 1
 		if crop.grow_if_watered():
 			grown += 1
-	_show_toast(_day_summary_text(rainy, grown, sprinkled_count))
+	_show_toast(FarmToolHints.day_summary_text(rainy, grown, sprinkled_count))
 
 
 ## 新日天气只影响新一天的浇水状态，不能补长前一晚的作物。
@@ -638,18 +487,6 @@ func tomorrow_harvest_count() -> int:
 		if (crop.regrowing or crop.stage == crop.data.last_stage() - 1) and crop.stage_age + 1 >= needed:
 			ready += 1
 	return ready
-
-
-func _day_summary_text(rainy: bool, grown: int, sprinkled: int = 0) -> String:
-	if rainy and grown > 0:
-		return "下雨了 · %d 株作物喝饱水长大一阶" % grown
-	if rainy:
-		return "下雨了 · 今天不用浇水"
-	if grown > 0 and sprinkled > 0:
-		return "新的一天 · 洒水器浇了 %d 株，共 %d 株长大一阶" % [sprinkled, grown]
-	if grown > 0:
-		return "新的一天 · %d 株作物长大了一阶" % grown
-	return "新的一天 · 记得给作物浇水"
 
 
 func _weather_rainy() -> bool:
@@ -769,22 +606,12 @@ func _water_crop(cell: Vector2i) -> void:
 	_refresh_cell(cell)
 	_spawn_effect(cell, &"watering_can")
 	action_completed.emit(&"watering_can", cell)
-	var toast := get_tree().current_scene.get_node_or_null("UI/Toast")
-	if toast != null and toast.has_method(&"show_message"):
-		toast.show_message("浇过水 · 睡一觉就长一阶")
+	_show_toast("浇过水 · 睡一觉就长一阶")
 
 
 ## 铜水壶围绕目标格，沿朝向的垂直方向覆盖三格，只消耗一次体力。
 func watering_cells(cell: Vector2i) -> Array[Vector2i]:
-	var result: Array[Vector2i] = [cell]
-	var upgrades := get_tree().get_first_node_in_group(&"upgrades")
-	if upgrades != null and upgrades.watering_level > 0 and _player != null:
-		var facing: Vector2i = _player.facing_vector()
-		var side := Vector2i(facing.y, -facing.x)
-		for distance in range(1, int(upgrades.WATERING.width) / 2 + 1):
-			result.append(cell + side * distance)
-			result.append(cell - side * distance)
-	return result
+	return _probe.watering_cells(cell, _player, get_tree().get_first_node_in_group(&"upgrades"))
 
 
 ## 预检、实扣与提示共用这一处价格：先取工具升级后的基准，再叠加技能减免。
@@ -798,77 +625,23 @@ func tool_cost(tool: StringName) -> int:
 	return base
 
 
-## 种子袋槽位没有子选择，直接取背包里第一种种子（按格子顺序）。
-## 背包里所有还有库存的种子，按背包顺序。
-func _seed_ids() -> Array[StringName]:
-	var ids: Array[StringName] = []
-	var inventory := _inventory()
-	if inventory == null:
-		return ids
-	for index in inventory.slot_count():
-		var slot: Dictionary = inventory.item_at(index)
-		if slot.is_empty():
-			continue
-		var definition: ItemData = inventory.definition(slot[&"id"])
-		if definition != null and definition.category == &"seed":
-			if not ids.has(definition.id):
-				ids.append(definition.id)
-	return ids
-
-
-## 当前要播的种子：优先玩家手选的那种，卖光了就退回背包里的第一种。
-func _seed_id() -> StringName:
-	var inventory := _inventory()
-	if inventory != null:
-		var active: StringName = inventory.active_item()
-		var item: ItemData = inventory.definition(active)
-		if item != null and item.category == &"seed":
-			return active if inventory.count_of(active) > 0 else &""
-	var ids := _seed_ids()
-	if ids.is_empty():
-		return &""
-	if _selected_seed != &"" and ids.has(_selected_seed):
-		return _selected_seed
-	return ids[0]
-
-
 ## 拿着种子袋时按 Q/E 调用：在几种种子之间轮换并提示。
 func cycle_seed(direction: int) -> void:
-	var ids := _seed_ids()
-	if ids.is_empty():
-		return
-	if ids.size() > 1:
-		var current := _seed_id()
-		var index := ids.find(current)
-		_selected_seed = ids[posmod((index if index >= 0 else 0) + direction, ids.size())]
-	else:
-		_selected_seed = ids[0]
-	var inventory := _inventory()
-	var active: ItemData = inventory.definition(inventory.active_item())
-	if active != null and active.category == &"seed":
-		inventory.assign_hotbar(inventory.active_slot, _selected_seed)
-	var definition: ItemData = _inventory().definition(_selected_seed)
-	var toast := get_tree().current_scene.get_node_or_null("UI/Toast")
-	if toast != null and toast.has_method(&"show_message") and definition != null:
-		toast.show_message("种子：%s" % definition.display_name)
+	var definition: ItemData = _seeds.cycle_seed(_inventory(), direction)
+	if definition != null:
+		_show_toast("种子：%s" % definition.display_name)
+
+
+func _seed_id() -> StringName:
+	return _seeds.seed_id(_inventory())
 
 
 func _seed_label() -> String:
-	var inventory := _inventory()
-	if inventory == null:
-		return "种子"
-	var definition: ItemData = inventory.definition(_seed_id())
-	return definition.display_name if definition != null else "种子"
+	return _seeds.seed_label(_inventory())
 
 
 func _seed_crop() -> CropData:
-	var seed_id: StringName = _seed_id()
-	if seed_id == &"":
-		return null
-	for crop_data: CropData in _crop_definitions.values():
-		if crop_data.seed_item == seed_id:
-			return crop_data
-	return null
+	return _seeds.seed_crop(_inventory(), _crop_definitions)
 
 
 func _inventory() -> Inventory:

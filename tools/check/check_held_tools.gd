@@ -74,14 +74,14 @@ func _check_assets() -> void:
 			var steps: Dictionary[String, bool] = {}
 			for phase: int in count:
 				var atlas: AtlasTexture = frames.get_frame_texture(animation, phase) as AtlasTexture
-				_check(atlas != null and atlas.atlas.resource_path == "res://assets/textures/base/characters/basic_charakter_spritesheet.png", "natural movement uses original character artwork")
+				_check(atlas != null and atlas.atlas.resource_path == "res://assets/textures/characters/farmer_walk_v4.png", "natural movement uses unified farmer artwork")
 				if atlas == null:
 					continue
 				var image: Image = atlas.get_image()
-				_check(image.get_size() == Vector2i(16, 16) and image.get_used_rect().size != Vector2i.ZERO, "original 16px body without equipment overlay")
+				_check(image.get_size() == Vector2i(32, 32) and image.get_used_rect().size != Vector2i.ZERO, "unified 32px body without equipment overlay")
 				steps[image.get_data().hex_encode()] = true
-				for y: int in 16:
-					for x: int in 16:
+				for y: int in 32:
+					for x: int in 32:
 						var alpha: float = image.get_pixel(x, y).a
 						_check(alpha == 0.0 or alpha == 1.0, "binary character alpha")
 			if state == "walk":

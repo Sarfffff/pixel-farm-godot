@@ -1,0 +1,23 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/world_region_data.gd" id="1_puto6"]
+
+[resource]
+script = ExtResource("1_puto6")
+id = &"deep_woods"
+display_name = "幽深古林"
+purpose = "古林神龛祈福、营火休整、硬木与菌菇"
+layout = &"deep_woods"
+seed_value = 20261811
+resource_count = 78
+resource_weights = {
+"brown_mushroom": 6,
+"fallen_log": 3,
+"fern": 7,
+"hardwood_stump": 3,
+"oak_tree": 5,
+"pine_tree": 5,
+"raspberry_bush": 4,
+"red_mushroom": 6,
+"wild_root": 4
+}

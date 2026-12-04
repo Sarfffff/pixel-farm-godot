@@ -11,4 +11,4 @@ texture = ExtResource("2_tfpew")
 blocks_movement = true
 tool_hint = "升级石镐"
 planned_drop = &"iron_ore"
-region_tags = Array[StringName]([&"quarry"])
+region_tags = Array[StringName]([&"quarry", &"highland"])

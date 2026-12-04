@@ -10,4 +10,4 @@ display_name = "落枝"
 texture = ExtResource("2_3vjg1")
 tool_hint = "斧头"
 planned_drop = &"wood"
-region_tags = Array[StringName]([&"farm", &"beach"])
+region_tags = Array[StringName]([&"farm", &"countryside", &"beach"])

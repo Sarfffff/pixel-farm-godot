@@ -66,6 +66,15 @@ func refill() -> void:
 	_notify_changed()
 
 
+func restore(amount: int) -> int:
+	if amount <= 0 or value >= MAX_VALUE:
+		return 0
+	var before: int = value
+	value = mini(MAX_VALUE, value + amount)
+	_notify_changed()
+	return value - before
+
+
 ## 累倒醒来（星露谷规则）：当天只恢复一半体力。
 ## 必须在 day_started 的回满之后调用。
 func wake_weary() -> void:

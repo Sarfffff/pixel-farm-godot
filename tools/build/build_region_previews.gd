@@ -10,9 +10,15 @@ const Preview = preload("res://scripts/world/maps/region_preview.gd")
 ## 32 × 0.65 ≈ 21px，和玩家（20px）差不多高，才像"一丛灌木"而不是"一棵树"。
 const RESOURCE_SCALE := {
 	&"berry_bush": 0.65,
+	&"raspberry_bush": 0.65,
+	&"gooseberry_bush": 0.65,
 	&"fern": 0.85,
 	&"pasture_grass": 0.85,
 	&"wild_root": 0.85,
+}
+const CUSTOM_TEXTURES := {
+	"raspberry_bush": "res://assets/packs/farm_style_v2/berries/raspberry/ripe.png",
+	"gooseberry_bush": "res://assets/packs/farm_style_v2/berries/gooseberry/ripe.png",
 }
 const ART: String = "res://assets/packs/world_regions_v1/"
 var _failures: int = 0
@@ -45,7 +51,8 @@ func _run() -> void:
 		var definition: Resource = ResourceData.new()
 		definition.id = StringName(row[0])
 		definition.display_name = row[1]
-		definition.texture = load(ART + "resources/" + String(row[0]) + ".png")
+		var res_id: String = String(row[0])
+		definition.texture = load(String(CUSTOM_TEXTURES.get(res_id, ART + "resources/" + res_id + ".png")))
 		definition.blocks_movement = row[2]
 		definition.tool_hint = row[3]
 		definition.planned_drop = StringName(row[4])
@@ -81,7 +88,7 @@ func _run() -> void:
 		_save(packed, "res://scenes/maps/" + String(row.id) + "_preview.tscn")
 		print("[regions] %s: %d ground cells, %d resources" % [row.id, scene.get_node("Ground").get_used_cells().size(), scene.get_meta(&"resource_count")])
 		scene.free()
-	print("[regions] 6 profiles, 28 definitions, 6 native scenes; %d errors" % _failures)
+	print("[regions] %d profiles, %d definitions, %d native scenes; %d errors" % [Catalog.PROFILES.size(), Catalog.RESOURCES.size(), Catalog.PROFILES.size(), _failures])
 	quit(0 if _failures == 0 else 1)
 
 

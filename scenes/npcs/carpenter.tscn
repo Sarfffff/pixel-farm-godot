@@ -7,7 +7,7 @@
 [node name="Carpenter" type="Sprite2D"]
 texture_filter = 1
 texture = ExtResource("1_sprite")
-offset = Vector2(0, -8)
+offset = Vector2(0, -14)
 hframes = 3
 vframes = 4
 script = ExtResource("2_npc")

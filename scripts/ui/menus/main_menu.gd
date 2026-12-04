@@ -16,7 +16,6 @@ const THUMB_REGIONS: Array[Rect2] = [
 	Rect2(60, 180, 200, 120),
 ]
 
-@onready var _main_frame: PanelContainer = %MainFrame
 @onready var _slot_frame: PanelContainer = %SlotFrame
 @onready var _slot_title: Label = %SlotTitle
 @onready var _slot_list: HBoxContainer = %SlotList
@@ -94,7 +93,7 @@ func _rebuild_slots() -> void:
 		child.queue_free()
 	_delete_buttons.clear()
 	_pending_delete = 0
-	var first_action: Button
+	var first_action: Button = null
 	for slot in range(1, _save.SLOT_COUNT + 1):
 		var summary: Dictionary = _save.slot_summary(slot)
 		var exists: bool = bool(summary.get(&"exists", false))
@@ -189,7 +188,7 @@ func _make_card(slot: int, summary: Dictionary, exists: bool) -> PanelContainer:
 	action.add_theme_font_size_override("font_size", 7)
 	for state: String in ["normal", "hover", "pressed", "focus"]:
 		action.add_theme_stylebox_override(state, _action_style(exists))
-	action.add_theme_color_override("font_color", Color("1d3630") if exists else Color("8b8676"))
+	action.add_theme_color_override("font_color", Color("3a2417") if exists else Color("8b8676"))
 	action.pressed.connect(_on_slot_pressed.bind(slot))
 	buttons.add_child(action)
 
@@ -239,11 +238,13 @@ func _thumb_style(slot: int, exists: bool) -> StyleBoxFlat:
 	return style
 
 
-## 主按钮：有档是浅青胶囊，空档是灰面。
+## 主按钮：有档是暖木蜂蜜羊皮纸框，空档是柔和浅纸面。
 func _action_style(exists: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.62, 0.85, 0.8, 1) if exists else Color(0.86, 0.85, 0.8, 1)
-	style.set_corner_radius_all(6)
+	style.bg_color = Color(0.96, 0.88, 0.67, 1) if exists else Color(0.88, 0.85, 0.78, 1)
+	style.border_color = Color(0.32, 0.22, 0.16, 1) if exists else Color(0.72, 0.68, 0.60, 1)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(2)
 	style.content_margin_top = 3.0
 	style.content_margin_bottom = 3.0
 	return style

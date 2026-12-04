@@ -12,4 +12,4 @@ footprint = Vector2i(2, 1)
 blocks_movement = true
 tool_hint = "升级斧头"
 planned_drop = &"wood"
-region_tags = Array[StringName]([&"forest", &"beach"])
+region_tags = Array[StringName]([&"harbor_town", &"forest", &"deep_woods", &"beach", &"tidepool"])

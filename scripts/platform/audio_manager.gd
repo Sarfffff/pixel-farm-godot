@@ -265,10 +265,10 @@ func _play_ui_hover() -> void:
 
 
 ## 播一个操作音效；未知名字只警告一次，不会打断音乐。
-func play_sfx(name: StringName, pitch: float = 1.0) -> void:
+func play_sfx(sfx_name: StringName, pitch: float = 1.0) -> void:
 	if _shutting_down or not sfx_enabled or _sfx_players.is_empty():
 		return
-	var stream: AudioStreamWAV = _sfx_stream(name)
+	var stream: AudioStreamWAV = _sfx_stream(sfx_name)
 	if stream == null:
 		return
 	var player: AudioStreamPlayer = _sfx_players[_sfx_next]
@@ -280,10 +280,10 @@ func play_sfx(name: StringName, pitch: float = 1.0) -> void:
 
 
 ## 指定音量的音效：界面音效要更轻，走这个入口。
-func play_sfx_at(name: StringName, volume_db: float, pitch: float = 1.0) -> void:
+func play_sfx_at(sfx_name: StringName, volume_db: float, pitch: float = 1.0) -> void:
 	if _shutting_down or not sfx_enabled or _sfx_players.is_empty():
 		return
-	var stream: AudioStreamWAV = _sfx_stream(name)
+	var stream: AudioStreamWAV = _sfx_stream(sfx_name)
 	if stream == null:
 		return
 	var player: AudioStreamPlayer = _sfx_players[_sfx_next]
@@ -307,21 +307,21 @@ func is_sfx_enabled() -> bool:
 
 
 ## 音效流缓存：第一次用到才 load，之后复用。
-func _sfx_stream(name: StringName) -> AudioStreamWAV:
-	if name == &"step" or name == &"door":
+func _sfx_stream(sfx_name: StringName) -> AudioStreamWAV:
+	if sfx_name == &"step" or sfx_name == &"door":
 		return null
-	if _sfx_streams.has(name):
-		return _sfx_streams[name] as AudioStreamWAV
-	var path: String = str(SFX.get(name, ""))
+	if _sfx_streams.has(sfx_name):
+		return _sfx_streams[sfx_name] as AudioStreamWAV
+	var path: String = str(SFX.get(sfx_name, ""))
 	if path.is_empty():
-		push_warning("[AudioManager] 未知音效：%s" % name)
-		_sfx_streams[name] = null
+		push_warning("[AudioManager] 未知音效：%s" % sfx_name)
+		_sfx_streams[sfx_name] = null
 		return null
 	var stream: AudioStreamWAV = load(path) as AudioStreamWAV
 	if stream != null:
 		# 音效是一次性的，别被导入设置带成循环。
 		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
-	_sfx_streams[name] = stream
+	_sfx_streams[sfx_name] = stream
 	return stream
 
 

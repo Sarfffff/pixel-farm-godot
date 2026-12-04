@@ -24,6 +24,9 @@ const MACHINE_READY_ART: Texture2D = preload("res://assets/packs/presentation_v3
 const ROD_ART: Texture2D = preload("res://assets/packs/expansion_v1/fishing/bamboo_rod.png")
 const BOBBER_ART: Texture2D = preload("res://assets/packs/expansion_v1/fishing/bobber.png")
 const SIGN_ART: Texture2D = preload("res://assets/packs/content_v1/objects/craftables/sign_board.png")
+const FISH_WAIT_ART: Texture2D = preload("res://assets/packs/content_v1/characters/player/farmer_female/fishing_cast_down_a.png")
+const FISH_REEL_ART: Texture2D = preload("res://assets/packs/content_v1/characters/player/farmer_female/fishing_cast_down_b.png")
+const RIPPLE_FRAMES: SpriteFrames = preload("res://assets/packs/content_v1/animations/effects/animated/fishing_ripple.tres")
 
 var settings: Settings = SETTINGS
 var inventory: Inventory
@@ -63,8 +66,11 @@ var fishing_state: StringName:
 	get: return fishing.state
 	set(value): fishing.state = value
 var message: String = ""
+var last_caught_fish: StringName = &""
 var _rod: Sprite2D
+var _fisher_pose: Sprite2D
 var _bobber: Sprite2D
+var _ripple: AnimatedSprite2D
 var _line: Line2D
 var _machine_status: Label
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -104,7 +110,9 @@ func configure(bag: Inventory, actor: CharacterBody2D, clock: Node, energy: Node
 	_machine_status = Label.new()
 	_machine_status.position = Vector2(-13, -35)
 	_machine_status.add_theme_font_size_override("font_size", 6)
-	_machine_status.add_theme_color_override("font_color", Color("514c40"))
+	_machine_status.add_theme_color_override("font_color", Color("f7eac6"))
+	_machine_status.add_theme_color_override("font_outline_color", Color("4a3529"))
+	_machine_status.add_theme_constant_override("outline_size", 2)
 	machine.add_child(_machine_status)
 	var marker: Prop = _prop(world, &"fishing", -1, settings.fishing_position, SIGN_ART, false)
 	marker.radius = 22.0
@@ -122,8 +130,15 @@ func configure(bag: Inventory, actor: CharacterBody2D, clock: Node, energy: Node
 	_rod.texture = ROD_ART
 	_rod.position = Vector2(5, -9)
 	_rod.scale = Vector2.ONE * 0.65
+	_rod.modulate.a = 0.0
 	_rod.z_index = 1
 	player.add_child(_rod)
+	_fisher_pose = Sprite2D.new()
+	_fisher_pose.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_fisher_pose.texture = FISH_WAIT_ART
+	_fisher_pose.offset = Vector2(0, -14)
+	_fisher_pose.visible = false
+	player.add_child(_fisher_pose)
 	_bobber = Sprite2D.new()
 	_bobber.texture = BOBBER_ART
 	_bobber.position = settings.fishing_target
@@ -131,13 +146,20 @@ func configure(bag: Inventory, actor: CharacterBody2D, clock: Node, energy: Node
 	# 浮标本来就浮在水面上，标一下组，别被"道具脚下不能有水深"这类检查误判。
 	_bobber.add_to_group(&"water_visual")
 	world.add_child(_bobber)
+	_ripple = AnimatedSprite2D.new()
+	_ripple.sprite_frames = RIPPLE_FRAMES
+	_ripple.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ripple.position = settings.fishing_target
+	_ripple.scale = Vector2.ONE * 0.75
+	_ripple.add_to_group(&"water_visual")
+	world.add_child(_ripple)
 	_bite_marker = Label.new()
 	_bite_marker.text = "!"
-	_bite_marker.z_index = 1
-	_bite_marker.add_theme_font_size_override("font_size", 10)
-	_bite_marker.add_theme_color_override("font_color", Color("f8ecd0"))
-	_bite_marker.add_theme_color_override("font_outline_color", Color("6c535b"))
-	_bite_marker.add_theme_constant_override("outline_size", 1)
+	_bite_marker.z_index = 2
+	_bite_marker.add_theme_font_size_override("font_size", 12)
+	_bite_marker.add_theme_color_override("font_color", Color("fff1a8"))
+	_bite_marker.add_theme_color_override("font_outline_color", Color("8a2c2c"))
+	_bite_marker.add_theme_constant_override("outline_size", 2)
 	_bite_marker.add_to_group(&"water_visual")
 	world.add_child(_bite_marker)
 	_line = Line2D.new()
@@ -173,7 +195,8 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_machine):
 		_machine.offset.y = -16 + (int(_visual_age * 3) % 2 if processing_ready_day > today() else 0)
 	if is_instance_valid(_bite_marker):
-		_bite_marker.position = _bobber.position + Vector2(-3, -18)
+		var bounce: float = absf(sin(fishing.bite_elapsed * 10.0)) * 3.0 if fishing_state == &"bite" else 0.0
+		_bite_marker.position = _bobber.position + Vector2(-3, -18.0 - bounce)
 		_bite_marker.visible = fishing_state == &"bite"
 	if _line.visible:
 		_line.points = PackedVector2Array([player.global_position + Vector2(11, -23), _bobber.position])
@@ -206,7 +229,10 @@ func interact_activity(kind: StringName, key: int = -1) -> void:
 				_notify("先去商店买竹鱼竿 · 80 金币")
 				return
 			message = ""
+			last_caught_fish = &""
 			panel_requested.emit(&"fishing")
+			if pending_fish == &"" and fishing_state == &"idle":
+				start_fishing()
 
 
 func deposit(id: StringName, amount: int) -> int:
@@ -301,6 +327,8 @@ func fishing_action() -> bool:
 		_persist()
 		return claim_fish()
 	if fishing_state == &"waiting":
+		message = "浮漂还没动静，再等等…"
+		changed.emit()
 		return false
 	return start_fishing()
 
@@ -325,7 +353,11 @@ func start_fishing() -> bool:
 	_bite_window = float(params.bite_window)
 	fishing.start(candidate, _rng.randf_range(float(params.wait_min), float(params.wait_max)))
 	message = ""
-	player.set("_facing", &"down")
+	last_caught_fish = &""
+	if player.has_method(&"face_direction"):
+		player.call(&"face_direction", &"down")
+	else:
+		player.set("_facing", &"down")
 	_set_fishing_visual(true)
 	if _cast_tween != null and _cast_tween.is_valid(): _cast_tween.kill()
 	_cast_tween = create_tween()
@@ -333,6 +365,7 @@ func start_fishing() -> bool:
 	_cast_tween.tween_property(_rod, "rotation", 0.2, 0.3)
 	_bobber.position = player.global_position + Vector2(5, -10)
 	_cast_tween.parallel().tween_property(_bobber, "position", settings.fishing_target, 0.35)
+	_cast_tween.tween_callback(_play_ripple)
 	changed.emit()
 	_persist()
 	return true
@@ -344,7 +377,21 @@ func tick_fishing(delta: float) -> void:
 		cancel_fishing()
 		_notify("鱼溜走了 · 咬钩时按 F 或空格收杆")
 	elif fishing_state == &"bite":
-		_bobber.position.y = settings.fishing_target.y + (2 if int(fishing.bite_elapsed * 8) % 2 == 0 else 0)
+		if previous != &"bite":
+			_play_ripple()
+		_bobber.position.y = settings.fishing_target.y + (2.5 if int(fishing.bite_elapsed * 10) % 2 == 0 else -0.5)
+		if is_instance_valid(_ripple) and not _ripple.is_playing():
+			_play_ripple()
+		if is_instance_valid(_fisher_pose):
+			_fisher_pose.texture = FISH_REEL_ART
+			_fisher_pose.position.y = -1.0 if int(fishing.bite_elapsed * 10) % 2 == 0 else 0.0
+	elif fishing_state == &"waiting":
+		_bobber.position.y = settings.fishing_target.y + sin(_visual_age * 3.2) * 0.7
+		if is_instance_valid(_ripple) and not _ripple.is_playing() and fmod(_visual_age, 1.6) < delta:
+			_play_ripple()
+		if is_instance_valid(_fisher_pose):
+			_fisher_pose.texture = FISH_WAIT_ART
+			_fisher_pose.position.y = sin(_visual_age * 2.5) * 0.4
 	if previous != fishing_state:
 		changed.emit()
 	if is_instance_valid(_bite_marker): _bite_marker.visible = fishing_state == &"bite"
@@ -357,6 +404,7 @@ func claim_fish() -> bool:
 		_notify("背包已满 · 鱼获寄存在钓点，腾出空间后领取")
 		return false
 	var id: StringName = fishing.claim()
+	last_caught_fish = id
 	inventory.add_item(id, 1)
 	_notify("钓到%s！可去商店出售" % inventory.definition(id).display_name)
 	# 鱼已入包、寄存已清空后才上报；同一天同一投竿序号只计一次。
@@ -387,9 +435,28 @@ func fishing_progress() -> float:
 
 func _set_fishing_visual(shown: bool) -> void:
 	if is_instance_valid(_rod): _rod.visible = shown
+	if is_instance_valid(_fisher_pose):
+		_fisher_pose.visible = shown
+		if shown:
+			_fisher_pose.texture = FISH_WAIT_ART
+			_fisher_pose.position = Vector2.ZERO
+	if is_instance_valid(player):
+		var base_sprite := player.get_node_or_null("Sprite") as CanvasItem
+		if base_sprite != null:
+			base_sprite.visible = not shown
 	if is_instance_valid(_bobber): _bobber.visible = shown
+	if is_instance_valid(_ripple):
+		_ripple.visible = shown
+		if not shown: _ripple.stop()
 	if is_instance_valid(_line): _line.visible = shown
 	if is_instance_valid(_bite_marker): _bite_marker.visible = shown and fishing_state == &"bite"
+
+
+func _play_ripple() -> void:
+	if is_instance_valid(_ripple) and _ripple.visible:
+		_ripple.position = Vector2(settings.fishing_target.x, _bobber.position.y)
+		_ripple.frame = 0
+		_ripple.play(&"play")
 
 
 func on_day_started(day: int) -> void:

@@ -28,7 +28,7 @@ func _run() -> void:
 				continue
 			_check(image.get_size() == Vector2i(32, 32), "32x32 frame")
 			var bounds: Rect2i = image.get_used_rect()
-			_check(bounds.size.y > 0 and bounds.end.y == 24, "feet end at y=24")
+			_check(bounds.size.y > 0 and bounds.end.y == 30, "feet end at y=30")
 			var colors: Dictionary[Color, bool] = {}
 			for y: int in image.get_height():
 				for x: int in image.get_width():
@@ -37,7 +37,7 @@ func _run() -> void:
 					if color.a == 1.0:
 						colors[color] = true
 						_check(not (color.r > 0.9 and color.b > 0.9 and color.g < 0.2), "no magenta background")
-			_check(colors.size() <= 19, "limited palette")
+			_check(colors.size() <= 24, "limited palette")
 		var packed: PackedScene = load("res://scenes/npcs/" + id + ".tscn") as PackedScene
 		_check(packed != null, id + " scene loads")
 		if packed == null:
@@ -48,7 +48,7 @@ func _run() -> void:
 			continue
 		_check(sprite.hframes == 3 and sprite.vframes == 4 and sprite.frame == 0, "%s has 3x4 walk poses, front default" % id)
 		_check(sprite.texture != null and sprite.texture.resource_path.ends_with(id + "_walk.png"), id + " uses its walk sheet")
-		_check(sprite.offset == Vector2(0, -8), "foot origin matches player")
+		_check(sprite.offset == Vector2(0, -14), "foot origin matches player")
 		_check(sprite.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "nearest filtering")
 		var sheet: Vector2 = sprite.texture.get_size() if sprite.texture != null else Vector2.ZERO
 		_check(

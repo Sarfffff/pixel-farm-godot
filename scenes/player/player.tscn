@@ -12,7 +12,8 @@ script = ExtResource("1_player")
 
 [node name="Sprite" type="AnimatedSprite2D" parent="."]
 unique_name_in_owner = true
-position = Vector2(0, -8)
+texture_filter = 1
+position = Vector2(0, -14)
 sprite_frames = ExtResource("2_frames")
 animation = &"idle_down"
 autoplay = "idle_down"

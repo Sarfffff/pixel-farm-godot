@@ -108,7 +108,7 @@ func _run() -> void:
 		var textures: Array[Texture2D] = []
 		for emotion: StringName in [&"neutral", &"happy", &"concerned"]:
 			var texture: Texture2D = Portraits.for_owner(person, emotion)
-			_check(texture != null and texture.get_size() == Vector2(48, 48), "matching villager has each expression at native pixel size")
+			_check(texture != null and texture.get_size() == Vector2(64, 64), "matching villager has each expression at native pixel size")
 			textures.append(texture)
 		_check(textures[0] != textures[1] and textures[1] != textures[2], "expressions use distinct images")
 	house.exit_house()

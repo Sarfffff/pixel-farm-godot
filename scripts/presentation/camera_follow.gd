@@ -8,7 +8,7 @@ extends Camera2D
 @export var world_bounds: Rect2 = Rect2(0.0, 0.0, 640.0, 480.0)
 ## 目标点相对脚底的偏移，避免角色贴屏幕下缘。
 @export var focus_offset: Vector2 = Vector2(0.0, -10.0)
-@export var default_zoom: float = 1.25
+@export var default_zoom: float = 1.5
 @export var min_zoom: float = 1.0
 @export var max_zoom: float = 2.0
 @export var zoom_step: float = 0.125
@@ -19,18 +19,19 @@ const PREFERENCES: String = "user://display_preferences.cfg"
 
 var _target: Node2D
 var _look_ahead: Vector2 = Vector2.ZERO
-var _desired_zoom: float = 1.25
+var _desired_zoom: float = 1.5
 var _zoom_tween: Tween
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_target = get_node_or_null(target_path) as Node2D
 	if _target == null:
 		push_warning("[camera_follow] 未找到跟随目标：%s" % target_path)
 
 	position_smoothing_enabled = true
-	position_smoothing_speed = 8.0
+	position_smoothing_speed = 9.0
 	_apply_bounds()
 	var preferences := ConfigFile.new()
 	if preferences.load(PREFERENCES) == OK:
@@ -43,6 +44,7 @@ func _ready() -> void:
 	if _target != null:
 		global_position = _target.global_position + focus_offset
 		reset_smoothing()
+		reset_physics_interpolation()
 
 
 func _physics_process(delta: float) -> void:
@@ -51,8 +53,8 @@ func _physics_process(delta: float) -> void:
 	var direction := Vector2.ZERO
 	if _target is CharacterBody2D:
 		direction = (_target as CharacterBody2D).velocity.normalized()
-	_look_ahead = _look_ahead.lerp(direction * look_ahead_distance, 1.0 - exp(-delta * 5.0))
-	global_position = (_target.global_position + focus_offset + _look_ahead).round()
+	_look_ahead = _look_ahead.lerp(direction * look_ahead_distance, 1.0 - exp(-delta * 6.0))
+	global_position = _target.global_position + focus_offset + _look_ahead
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -112,6 +114,7 @@ func set_world_bounds(bounds: Rect2) -> void:
 	_apply_bounds()
 	set_view_zoom(_desired_zoom, true, false)
 	reset_smoothing()
+	reset_physics_interpolation()
 
 
 func _on_viewport_resized() -> void:

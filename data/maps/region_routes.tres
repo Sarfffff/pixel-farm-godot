@@ -4,10 +4,18 @@
 script = ExtResource("1")
 connections = {
 "home": [["east", "farm", "west"]],
-"farm": [["west", "home", "east"], ["east", "village", "west"], ["north", "forest", "south"], ["south", "wetland", "north"]],
-"village": [["west", "farm", "east"], ["north", "quarry", "south"], ["south", "beach", "north"]],
-"forest": [["south", "farm", "north"], ["east", "quarry", "west"]],
-"wetland": [["north", "farm", "south"], ["east", "beach", "west"]],
-"quarry": [["west", "forest", "east"], ["south", "village", "north"]],
-"beach": [["north", "village", "south"], ["west", "wetland", "east"]]
+"farm": [["west", "home", "east"], ["east", "village", "west"], ["north", "forest", "south"], ["south", "countryside", "north"]],
+"village": [["west", "farm", "east"], ["east", "bazaar", "west"], ["north", "quarry", "south"], ["south", "beach", "north"]],
+"bazaar": [["west", "village", "east"]],
+"countryside": [["north", "farm", "south"], ["east", "wetland", "west"], ["south", "orchard_ranch", "north"]],
+"orchard_ranch": [["north", "countryside", "south"], ["east", "meadow", "west"]],
+"meadow": [["west", "orchard_ranch", "east"], ["north", "wetland", "south"]],
+"forest": [["south", "farm", "north"], ["east", "quarry", "west"], ["north", "deep_woods", "south"]],
+"deep_woods": [["south", "forest", "north"], ["east", "highland", "west"]],
+"wetland": [["west", "countryside", "east"], ["south", "meadow", "north"], ["east", "beach", "west"]],
+"quarry": [["west", "forest", "east"], ["south", "village", "north"], ["north", "highland", "south"]],
+"highland": [["west", "deep_woods", "east"], ["south", "quarry", "north"]],
+"beach": [["north", "village", "south"], ["west", "wetland", "east"], ["east", "harbor_town", "west"], ["south", "tidepool", "north"]],
+"harbor_town": [["west", "beach", "east"]],
+"tidepool": [["north", "beach", "south"]]
 }

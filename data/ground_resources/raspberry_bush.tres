@@ -1,0 +1,15 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ground_resource_data.gd" id="1_oywpd"]
+[ext_resource type="Texture2D" path="res://assets/packs/farm_style_v2/berries/raspberry/ripe.png" id="2_uk438"]
+
+[resource]
+script = ExtResource("1_oywpd")
+id = &"raspberry_bush"
+display_name = "野树莓丛"
+texture = ExtResource("2_uk438")
+visual_scale = 0.65
+blocks_movement = true
+tool_hint = "采摘"
+planned_drop = &"wild_raspberry"
+region_tags = Array[StringName]([&"orchard_ranch", &"deep_woods", &"meadow"])

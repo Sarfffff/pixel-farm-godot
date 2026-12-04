@@ -44,6 +44,8 @@ const PlacementPresenter := preload("res://scripts/ui/presenters/placement_prese
 const DeviceStoragePanel := preload("res://scripts/ui/panels/device_storage_panel.gd")
 const DeviceStoragePresenter := preload("res://scripts/ui/presenters/device_storage_presenter.gd")
 const PlacementPreview := preload("res://scripts/world/interactions/placement_preview.gd")
+const FarmPlacementAdapter := preload("res://scripts/placement/farm_placement_adapter.gd")
+const StoryWorldAdapter := preload("res://scripts/events/story_world_adapter.gd")
 ## 配方技能门槛只存在于组合根，不复制进配方资源或第二套解锁账本。
 const RECIPE_SKILL_GATE := {
 	&"wood_fence": [&"foraging", 1],
@@ -78,6 +80,8 @@ var _storage_panel: Control
 var _storage_presenter: Node
 var _placement_preview: Node2D
 var _placement_input: Node2D
+var _placement_adapter: RefCounted
+var _story_adapter: RefCounted
 
 
 func _ready() -> void:
@@ -129,6 +133,15 @@ func _ready() -> void:
 	regions.name = "Regions"
 	get_node("Systems").add_child(regions)
 	regions.configure(self, player, get_node("Farm"), field, house, get_node("Camera"), clock, get_node("Systems/Inventory"), get_node("Systems/Stamina"))
+	regions.configure_services(
+		economy,
+		func() -> void:
+			var shop := get_node_or_null("UI/ShopPanel")
+			if shop != null and shop.has_method(&"set_open"): shop.set_open(true),
+		func() -> void:
+			var order_panel := get_node_or_null("UI/OrderPanel")
+			if order_panel != null and order_panel.has_method(&"set_open"): order_panel.set_open(true)
+	)
 	player.action_started.connect(regions.begin_tool_action)
 	player.use_requested.connect(regions.commit_tool_action)
 	daily_cycle.on_begin_day(regions.begin_day)
@@ -164,6 +177,8 @@ func _ready() -> void:
 		registry.register_section(&"devices", placement.encode, _restore_devices, TYPE_DICTIONARY, true)
 	# 任务依赖世界与基础模型，最后恢复；恢复期间不开放接取和交付。
 	registry.register_section(&"quests", quests.encode, quests.restore, TYPE_DICTIONARY, true)
+	_story_adapter = StoryWorldAdapter.new()
+	_story_adapter.configure(get_node("Systems"), regions, quests)
 	_configure_quest_journal(modals, save)
 	registry.register_section(&"quest_tracking", _quest_journal.encode_tracking, _quest_journal.restore_tracking, TYPE_DICTIONARY, true)
 	_configure_chapter(modals, clock, save)
@@ -209,15 +224,17 @@ func _restore_skills(data: Dictionary) -> void:
 
 
 ## B3-03：设备事实、可信工厂、两个面板与地图选点都在组合根装配。
-func _configure_devices(clock: Node, save: Node, modals: Node) -> void:
+func _configure_devices(_clock: Node, save: Node, modals: Node) -> void:
+	placement = PlacementService.new()
+	_placement_adapter = FarmPlacementAdapter.new()
+	_placement_adapter.configure(get_node("Farm"), regions, placement)
 	devices = DeviceWorld.new()
-	devices.configure(get_node("Farm/World"), _cell_to_world)
+	devices.configure(get_node("Farm/World"), _placement_adapter.cell_to_world)
 	devices.obstacle_changed.connect(_refresh_navigation)
 	devices.interacted.connect(_on_device_interacted)
-	placement = PlacementService.new()
-	placement.configure(get_node("Systems/Inventory"), _device_catalog(), {
-		"query": _placement_query,
-		"allowed": _placement_allowed,
+	placement.configure(get_node("Systems/Inventory"), FarmPlacementAdapter.load_catalog(), {
+		"query": _placement_adapter.query,
+		"allowed": _placement_adapter.placement_allowed,
 		"create": devices.create,
 		"update": devices.update_instance,
 		"remove": devices.remove_instance,
@@ -250,14 +267,14 @@ func _configure_devices(clock: Node, save: Node, modals: Node) -> void:
 	_placement_preview = PlacementPreview.new()
 	_placement_preview.name = "PlacementPreview"
 	get_node("Farm/World").add_child(_placement_preview)
-	_placement_preview.configure(_cell_to_world)
+	_placement_preview.configure(_placement_adapter.cell_to_world)
 	_placement_presenter.preview_changed.connect(_placement_preview.render)
 	_placement_input = PlacementInput.new()
 	_placement_input.name = "PlacementInput"
 	add_child(_placement_input)
 	_placement_input.configure(
 		func() -> bool: return is_instance_valid(_placement_panel) and _placement_panel.visible,
-		func(point: Vector2) -> Vector2i: return _map_cell(point),
+		_placement_adapter.map_cell,
 		_placement_presenter.set_target)
 
 
@@ -265,81 +282,18 @@ func _restore_devices(data: Dictionary) -> void:
 	if placement != null: placement.restore(data)
 
 
-func _device_catalog() -> Array:
-	var catalog: Array = []
-	for file: String in ResourceLoader.list_directory("res://data/devices"):
-		if not file.ends_with(".tres"): continue
-		var definition: Resource = load("res://data/devices".path_join(file))
-		if definition != null: catalog.append(definition)
-	return catalog
-
-
-## 主农场地表/道路/耕地/门口/人物/静态物件；restoring 时不看临时人物。
+## 兼容查询端口（回归检查复用）；实际实现位于 FarmPlacementAdapter。
 func _placement_query(space_id: StringName, cells: Array[Vector2i], ignore_id: String, restoring: bool) -> Dictionary:
-	if space_id != &"home": return {"ok": false, "reason": "目前只能在主农场摆放"}
-	var farm: Node2D = get_node("Farm")
-	var ground: TileMapLayer = farm.get_node("Ground")
-	var water: TileMapLayer = farm.get_node("Water")
-	var bridges: TileMapLayer = farm.get_node("Bridges")
-	var paths: TileMapLayer = farm.get_node("Paths")
-	var field: Node = farm.get_node("Tiller")
-	var player_cell: Vector2i = _map_cell(regions.player.global_position) if is_instance_valid(regions.player) else Vector2i(-9999, -9999)
-	for cell: Vector2i in cells:
-		if ground.get_cell_source_id(cell) == -1: return {"ok": false, "reason": "这里没有可利用的地面"}
-		if water.get_cell_source_id(cell) != -1: return {"ok": false, "reason": "不能放在水面上"}
-		if bridges.get_cell_source_id(cell) != -1: return {"ok": false, "reason": "桥面要保持通行"}
-		if paths.get_cell_source_id(cell) != -1: return {"ok": false, "reason": "道路要保持通行"}
-		if field.has_tilled_soil(cell) or field.has_watered_crop(cell): return {"ok": false, "reason": "这里是耕地"}
-		if not restoring and cell == player_cell: return {"ok": false, "reason": "你正站在这里"}
-		if _near_door(cell): return {"ok": false, "reason": "门口和出入口要留空"}
-		if _static_at(cell, ignore_id): return {"ok": false, "reason": "这里被建筑或物件占用"}
-	return {"ok": true, "reason": ""}
+	return _placement_adapter.query(space_id, cells, ignore_id, restoring) if _placement_adapter != null else {"ok": false, "reason": "放置适配未就绪"}
 
 
-func _placement_allowed(item_id: StringName) -> bool:
-	return placement != null and placement.type_for_item(item_id) != &""
+func _map_cell(point: Vector2) -> Vector2i:
+	return _placement_adapter.map_cell(point) if _placement_adapter != null else Vector2i.ZERO
 
 
 func _product_available(item_id: StringName) -> bool:
 	# 先有能力摆上世界，才允许制作需要放置的成品。
-	return _placement_allowed(item_id)
-
-
-func _static_at(cell: Vector2i, ignore_id: String) -> bool:
-	var point: Vector2 = _cell_to_world(cell)
-	var query := PhysicsPointQueryParameters2D.new()
-	query.position = point
-	query.collision_mask = 1
-	query.collide_with_bodies = true
-	query.collide_with_areas = false
-	for hit: Dictionary in get_world_2d().direct_space_state.intersect_point(query, 8):
-		var collider := hit.get("collider") as Node
-		if collider == null: continue
-		# 移动时忽略目标设备自身的旧碰撞。
-		if not ignore_id.is_empty() and (String(collider.name) == ignore_id or String(collider.get_parent().name if collider.get_parent() != null else "") == ignore_id):
-			continue
-		return true
-	return false
-
-
-func _near_door(cell: Vector2i) -> bool:
-	for name: String in ["CottageDoor", "ShopDoor"]:
-		var door: Node2D = get_node_or_null("Farm/World/" + name) as Node2D
-		if door == null: continue
-		var door_cell: Vector2i = _map_cell(door.global_position)
-		if absi(cell.x - door_cell.x) <= 1 and absi(cell.y - door_cell.y) <= 2:
-			return true
-	return false
-
-
-func _cell_to_world(cell: Vector2i) -> Vector2:
-	var farm: Node2D = get_node("Farm")
-	return farm.to_global((farm.get_node("Ground") as TileMapLayer).map_to_local(cell))
-
-
-func _map_cell(point: Vector2) -> Vector2i:
-	var farm: Node2D = get_node("Farm")
-	return (farm.get_node("Ground") as TileMapLayer).local_to_map(farm.to_local(point))
+	return _placement_adapter != null and _placement_adapter.placement_allowed(item_id)
 
 
 func _refresh_navigation() -> void:
@@ -348,14 +302,8 @@ func _refresh_navigation() -> void:
 
 
 func _on_device_interacted(id: String) -> void:
-	if placement == null: return
-	var record: Dictionary = placement.instance(id)
-	if record.is_empty(): return
-	var definition: Resource = placement.definition(StringName(record.type_id))
-	if definition != null and int(definition.storage_capacity) > 0:
-		_storage_presenter.open_storage(id)
-	else:
-		_placement_presenter.open_move(id)
+	if _placement_adapter != null:
+		_placement_adapter.route_interaction(id, _storage_presenter, _placement_presenter)
 
 
 func _on_manage_device(id: String) -> void:
@@ -365,16 +313,8 @@ func _on_manage_device(id: String) -> void:
 
 ## G：快捷位上拿着可放置设备时才进入摆放，沿用现有键位分工，不占用Q/E。
 func _begin_placement() -> void:
-	if placement == null or not is_instance_valid(_placement_presenter): return
-	if not _can_open_game_modal(): return
-	var bag: Inventory = get_node("Systems/Inventory")
-	if bag.hotbar.size() != Inventory.HOTBAR_SIZE: return
-	var item: StringName = bag.hotbar[bag.active_slot]
-	var type_id: StringName = placement.type_for_item(item)
-	if type_id == &"":
-		get_node("UI/Toast").show_message("把储物箱或木围栏放到快捷位，再按 G 摆放")
-		return
-	_placement_presenter.open_place(type_id, _map_cell(regions.player.global_position) + regions.player.facing_vector())
+	if _placement_adapter == null or not _can_open_game_modal(): return
+	_placement_adapter.begin_placement_from_hotbar(get_node("Systems/Inventory"), _placement_presenter, get_node("UI/Toast"))
 
 
 func _toggle_skills() -> void:
@@ -417,6 +357,12 @@ func _exit_tree() -> void:
 	if is_instance_valid(_placement_input): _placement_input.clear()
 	if placement != null: placement.release()
 	if devices != null: devices.release()
+	if _placement_adapter != null:
+		_placement_adapter.release()
+		_placement_adapter = null
+	if _story_adapter != null:
+		_story_adapter.release()
+		_story_adapter = null
 	if labor != null:
 		labor.clear()
 		labor = null
@@ -520,12 +466,12 @@ func _configure_chapter(modals: Node, clock: Node, save: Node) -> void:
 	get_node("Systems").add_child(_workbench)
 	_workbench.configure(crafts, get_node("Systems/Inventory"), view)
 	events = EventService.new()
-	events.configure(_story_fact, Callable(), save.save_game)
+	events.configure(_story_adapter.story_fact, Callable(), save.save_game)
 	events.load_directory("res://data/events")
 	events.save_failed.connect(func(_id: StringName) -> void: get_node("UI/Toast").show_message("剧情进度保存失败 · 请手动重试保存"))
 	_cutscene = CutscenePlayer.new()
 	_cutscene.name = "ChapterCutscene"
-	_cutscene.configure(events, regions.player.acquire_input_lease, regions.player.release_input_lease, _story_actor, _face_story_actor, get_node("Camera"))
+	_cutscene.configure(events, regions.player.acquire_input_lease, regions.player.release_input_lease, _story_adapter.story_actor, _story_adapter.face_story_actor, get_node("Camera"))
 	get_node("Systems").add_child(_cutscene)
 	_chapter = ChapterFlow.new()
 	_chapter.name = "ChapterFlow"
@@ -541,7 +487,7 @@ func _configure_chapter(modals: Node, clock: Node, save: Node) -> void:
 	clock.day_started.connect(func(_day: int) -> void: _chapter.request_followup())
 	save.restoring.connect(_cancel_story)
 	save.restored.connect(_chapter.cancel_pending)
-	_community_visuals.configure_chapter(_chapter_stage)
+	_community_visuals.configure_chapter(_story_adapter.chapter_stage)
 	quests.changed.connect(_community_visuals.refresh)
 	quests.changed.connect(get_node("Farm/Nav").request_rebuild)
 
@@ -563,40 +509,11 @@ func _skill_name(id: StringName) -> String:
 	return String(id)
 
 
-func _chapter_stage() -> int:
-	if quests.status_of(&"ch1_06_lamps") == 3: return 3
-	if quests.status_of(&"ch1_05_flowerbed") == 3: return 2
-	return 1 if quests.status_of(&"ch1_01_gate") == 3 else 0
-
-
 func _start_new_chapter() -> void:
 	# 测试/预览可在场景加入后、首个延迟帧前关闭自动恢复；新游戏投递同样尊重此开关。
 	if not is_instance_valid(_chapter): return
 	_chapter.enabled = get_node("Systems/Save").autoload_enabled
 	if _chapter.enabled: _chapter.start_new_game()
-
-
-func _story_fact(kind: StringName, key: StringName) -> Variant:
-	match kind:
-		&"day": return get_node("Systems/Time").day
-		&"minute": return get_node("Systems/Time").minutes % 1440
-		&"location": return &"interior" if get_node("Systems/HouseManager").is_inside() else regions.active_region
-		&"weather": return get_node("Systems/Weather").current
-		&"relationship": return get_node("Systems/Friendship").points_of(key)
-		&"quest": return [&"locked", &"available", &"active", &"completed"][quests.status_of(key)]
-	return null
-
-
-func _story_actor(id: StringName) -> Node2D:
-	if id == &"player": return regions.player
-	for actor: Node in get_tree().get_nodes_in_group(&"interactable"):
-		if actor.has_method(&"configure_quest_dialogue") and actor.get(&"npc_id") == id: return actor as Node2D
-	return null
-
-
-func _face_story_actor(id: StringName, direction: StringName) -> void:
-	var actor: Node2D = _story_actor(id)
-	if is_instance_valid(actor) and actor.has_method(&"face_direction"): actor.face_direction(direction)
 
 
 func _cancel_story() -> void:
@@ -618,16 +535,7 @@ func _configure_quest_journal(modals: Node, save: Node) -> void:
 	_quest_journal = QuestJournalPresenter.new()
 	_quest_journal.name = "QuestJournalPresenter"
 	get_node("Systems").add_child(_quest_journal)
-	_quest_journal.configure(quests, get_node("Systems/Inventory"), panel, tracker, save, _quest_giver_location)
-
-
-func _quest_giver_location(giver: StringName) -> String:
-	match giver:
-		&"shopkeeper": return "农场北侧杂货铺柜台（交易09:00–17:00）"
-		&"carpenter": return "农场西侧，农舍南方附近"
-		&"fisherman": return "农场东南池塘附近"
-		&"gardener": return "农场中央田地附近"
-	return "农场内寻找委托人"
+	_quest_journal.configure(quests, get_node("Systems/Inventory"), panel, tracker, save, _story_adapter.quest_giver_location)
 
 
 func _configure_mail(economy: Economy, clock: Node, save: Node, modals: Node) -> void:

@@ -37,15 +37,25 @@ func refresh() -> void:
 			if owned > 0 and item.category != &"tool": state.bag.append({"id": item.id, "text": "%s ×%d" % [item.display_name, owned], "icon": item.icon})
 			if stored > 0: state.chest.append({"id": item.id, "text": "%s ×%d" % [item.display_name, stored], "icon": item.icon})
 	else:
-		state.fishing_note = "每日投竿 %d/%d · 消耗体力 %d · 可按 Esc 结束" % [_activities.casts_today, _activities.settings.fishing_limit, _activities.settings.fishing_cost]
+		state.fishing_note = "今日 %d/%d · 体力 %d" % [_activities.casts_today, _activities.settings.fishing_limit, _activities.settings.fishing_cost]
+		state.fishing_state = _activities.fishing_state
 		state.fishing_text = _activities.fishing_text()
 		state.fishing_progress = _activities.fishing_progress() * 100.0
-		state.fishing_button = "收杆！ [F / 空格]" if _activities.fishing_state == &"bite" else "等待咬钩…" if _activities.fishing_state == &"waiting" else "领取鱼获" if _activities.pending_fish != &"" else "投竿 [F / 空格]"
+		state.fishing_show_progress = _activities.fishing_state == &"bite"
+		state.fishing_can_act = _activities.fishing_state != &"waiting"
+		state.fishing_button = "收杆！ [F / 空格]" if _activities.fishing_state == &"bite" else "等待咬钩…" if _activities.fishing_state == &"waiting" else "领取鱼获 [F / 空格]" if _activities.pending_fish != &"" else "抛竿 [F / 空格]"
+		var caught_icon: Texture2D = null
+		if _activities.last_caught_fish != &"" and _activities.fishing_state == &"idle" and _activities.pending_fish == &"":
+			var def: ItemData = _bag.definition(_activities.last_caught_fish)
+			if def != null:
+				caught_icon = def.icon
+		state.fishing_icon = caught_icon
 	_view.render(state)
 
 
 func _opened(_mode: StringName) -> void:
 	_activities.message = ""
+	_activities.last_caught_fish = &""
 	_toast.clear()
 	refresh()
 

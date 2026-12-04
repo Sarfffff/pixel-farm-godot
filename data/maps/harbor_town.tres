@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/world_region_data.gd" id="1_ovdd4"]
+
+[resource]
+script = ExtResource("1_ovdd4")
+id = &"harbor_town"
+display_name = "渔村码头"
+purpose = "海岸灯塔、海产货摊、栈桥海钓与渔船"
+layout = &"harbor_town"
+seed_value = 20261609
+resource_count = 42
+resource_weights = {
+"birch_tree": 3,
+"fallen_log": 2,
+"pink_flower": 4,
+"reeds": 5,
+"river_pebbles": 5,
+"shell": 8
+}

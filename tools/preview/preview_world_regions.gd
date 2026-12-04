@@ -17,7 +17,8 @@ func _run() -> void:
 	root.content_scale_size = Vector2i(640, 360)
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	RenderingServer.set_default_clear_color(Color("34453b"))
-	var overview := Image.create_empty(1920, 720, false, Image.FORMAT_RGBA8)
+	var rows: int = ceili(float(Layout.REGION_IDS.size()) / 3.0)
+	var overview := Image.create_empty(1920, rows * 360, false, Image.FORMAT_RGBA8)
 	for index: int in Layout.REGION_IDS.size():
 		var id: String = Layout.REGION_IDS[index]
 		var scene: Node2D = load("res://scenes/maps/" + id + "_preview.tscn").instantiate() as Node2D
@@ -39,12 +40,12 @@ func _run() -> void:
 
 
 func _resources() -> void:
-	root.content_scale_size = Vector2i(640, 400)
-	root.size = Vector2i(1280, 800)
+	root.content_scale_size = Vector2i(640, 480)
+	root.size = Vector2i(1280, 960)
 	var page := Control.new()
 	root.add_child(page)
 	var title := Label.new()
-	title.text = "地面资源与树木  ·  28类原创像素素材"
+	title.text = "地面资源与树木  ·  %d类像素素材" % Catalog.RESOURCES.size()
 	title.position = Vector2(12, 8)
 	title.add_theme_font_size_override("font_size", 14)
 	title.add_theme_color_override("font_color", Color("eadbb6"))

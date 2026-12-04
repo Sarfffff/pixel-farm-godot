@@ -3,9 +3,10 @@ extends RefCounted
 ## 好感点数唯一归 Friendship；本服务只做周限与偏好判定，通过注入的 grant 请求加点，不复制好友状态。
 ## 扣物品由主线程在调用前完成：先 can_gift 再扣，超限时本服务返回 ok=false 让主线程不扣。
 
+const FriendshipModel := preload("res://scripts/progression/friendship.gd")
 const SAVE_VERSION: int = 1
-const BASE_POINTS: int = 10
-const LIKED_BONUS: int = 10
+const BASE_POINTS: int = FriendshipModel.GIFT_POINTS
+const LIKED_BONUS: int = FriendshipModel.LIKED_BONUS
 const DAYS_PER_WEEK: int = 7
 const MAX_PREFERENCES: int = 32
 
@@ -19,6 +20,8 @@ var _disliked: Dictionary = {}
 var _counts: Dictionary = {}
 var _grant: Callable = Callable()
 var _current_day: Callable = Callable()
+var _base_points: int = BASE_POINTS
+var _liked_bonus: int = LIKED_BONUS
 
 
 func is_configured() -> bool:
@@ -26,10 +29,18 @@ func is_configured() -> bool:
 
 
 ## 新会话初始化：校验通过才整体替换并清空周计数；非法配置返回 false 且保留原状态。
-func configure(preferences: Array[GiftPreference], grant: Callable, current_day: Callable) -> bool:
+## 点数基准默认与 Friendship 唯一常量一致，也允许调用方显式注入覆盖。
+func configure(
+	preferences: Array[GiftPreference],
+	grant: Callable,
+	current_day: Callable,
+	base_points: int = BASE_POINTS,
+	liked_bonus: int = LIKED_BONUS
+) -> bool:
 	if busy: return false
 	if preferences.is_empty() or preferences.size() > MAX_PREFERENCES: return false
 	if not grant.is_valid() or not current_day.is_valid(): return false
+	if base_points < 0 or liked_bonus < 0: return false
 	var limits: Dictionary = {}
 	var liked: Dictionary = {}
 	var neutral: Dictionary = {}
@@ -48,6 +59,8 @@ func configure(preferences: Array[GiftPreference], grant: Callable, current_day:
 	_counts.clear()
 	_grant = grant
 	_current_day = current_day
+	_base_points = base_points
+	_liked_bonus = liked_bonus
 	last_rejection = ""
 	return true
 
@@ -126,7 +139,7 @@ func _commit_gift(npc_id: StringName, item_id: StringName) -> Dictionary:
 	var week: int = week_key()
 	var count: int = _count_for(npc_id, week)
 	var liked: bool = bool(check.liked)
-	var requested: int = BASE_POINTS + (LIKED_BONUS if liked else 0)
+	var requested: int = _base_points + (_liked_bonus if liked else 0)
 	_counts[npc_id] = {"week": week, "count": count + 1}
 	var granted: int = _request_points(npc_id, requested)
 	last_rejection = ""
@@ -197,4 +210,6 @@ func release() -> void:
 	_counts.clear()
 	_grant = Callable()
 	_current_day = Callable()
+	_base_points = BASE_POINTS
+	_liked_bonus = LIKED_BONUS
 	last_rejection = ""

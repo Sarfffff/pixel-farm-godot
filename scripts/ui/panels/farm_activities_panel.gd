@@ -17,10 +17,14 @@ var chest_ids: Array[StringName] = []
 var lists: HBoxContainer
 var transfer_bar: HBoxContainer
 var fish_box: VBoxContainer
+var fish_icon: TextureRect
 var fish_status: Label
 var fish_progress: ProgressBar
 var fish_button: Button
 var _frame: PanelContainer
+var _frame_style: StyleBoxFlat
+var _normal_button_style: StyleBoxFlat
+var _bite_button_style: StyleBoxFlat
 var _overlay: ColorRect
 
 
@@ -75,6 +79,7 @@ func _ready() -> void:
 	frame.offset_bottom = 76
 	frame.custom_minimum_size = Vector2(284, 152)
 	var style: StyleBoxFlat = StyleBoxFlat.new()
+	_frame_style = style
 	style.bg_color = Color("eee3c2")
 	style.border_color = Color("8e6b4c")
 	style.set_border_width_all(2)
@@ -83,6 +88,10 @@ func _ready() -> void:
 	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		style.set_content_margin(side, 10)
 	frame.add_theme_stylebox_override("panel", style)
+	_normal_button_style = button_style
+	_bite_button_style = button_style.duplicate() as StyleBoxFlat
+	_bite_button_style.bg_color = Color("cad698")
+	_bite_button_style.border_color = Color("6b8e4e")
 	add_child(frame)
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override("separation", 3)
@@ -110,24 +119,36 @@ func _ready() -> void:
 	transfer_bar.add_child(_button("← 取整叠", _withdraw.bind(true)))
 	fish_box = VBoxContainer.new()
 	fish_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fish_box.add_theme_constant_override("separation", 3)
 	column.add_child(fish_box)
-	fish_status = _label("", 9)
+	var fish_row: HBoxContainer = HBoxContainer.new()
+	fish_row.add_theme_constant_override("separation", 5)
+	fish_box.add_child(fish_row)
+	fish_icon = TextureRect.new()
+	fish_icon.custom_minimum_size = Vector2(16, 16)
+	fish_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fish_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	fish_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	fish_icon.visible = false
+	fish_row.add_child(fish_icon)
+	fish_status = _label("", 8)
+	fish_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fish_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	fish_status.custom_minimum_size = Vector2(190, 35)
-	fish_box.add_child(fish_status)
+	fish_status.custom_minimum_size = Vector2(180, 14)
+	fish_row.add_child(fish_status)
 	fish_progress = ProgressBar.new()
-	fish_progress.custom_minimum_size = Vector2(190, 8)
+	fish_progress.custom_minimum_size = Vector2(180, 6)
 	fish_progress.show_percentage = false
 	var track: StyleBoxFlat = list_style.duplicate() as StyleBoxFlat
 	track.bg_color = Color("c2b18c")
 	var fill: StyleBoxFlat = selected.duplicate() as StyleBoxFlat
-	fill.bg_color = Color("8eac70")
+	fill.bg_color = Color("d88c52")
 	fish_progress.add_theme_stylebox_override("background", track)
 	fish_progress.add_theme_stylebox_override("fill", fill)
 	fish_box.add_child(fish_progress)
-	fish_button = _button("投竿 [E / 空格]", _fish_action)
+	fish_button = _button("抛竿 [F / 空格]", _fish_action)
 	fish_box.add_child(fish_button)
-	var instructions: Label = _label("看到咬钩提示再收杆；等待时提前按键不会钓到鱼。", 6)
+	var instructions: Label = _label("留意水面浮漂与波纹，咬钩时立即收杆。", 6)
 	instructions.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fish_box.add_child(instructions)
 	hide()
@@ -213,22 +234,36 @@ func refresh() -> void:
 func render(data: Dictionary) -> void:
 	if title == null or not visible: return
 	var storage_mode: bool = mode == &"storage"
-	_overlay.color.a = 0.5 if storage_mode else 0.2
+	_overlay.color.a = 0.5 if storage_mode else 0.0
+	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP if storage_mode else Control.MOUSE_FILTER_IGNORE
 	lists.visible = storage_mode
 	transfer_bar.visible = storage_mode
 	fish_box.visible = not storage_mode
 	_frame.custom_minimum_size = Vector2.ZERO
-	_frame.set_anchors_and_offsets_preset(Control.PRESET_CENTER if storage_mode else Control.PRESET_CENTER_RIGHT)
-	_frame.offset_left = -150 if storage_mode else -236
-	_frame.offset_right = 150 if storage_mode else -8
-	_frame.offset_top = -82
-	_frame.offset_bottom = 82
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_CENTER if storage_mode else Control.PRESET_CENTER_TOP)
+	_frame.offset_left = -150 if storage_mode else -118
+	_frame.offset_right = 150 if storage_mode else 118
+	_frame.offset_top = -82 if storage_mode else 6
+	_frame.offset_bottom = 82 if storage_mode else 74
+	var margin_x: int = 10 if storage_mode else 8
+	var margin_y: int = 10 if storage_mode else 5
+	_frame_style.set_content_margin(SIDE_LEFT, margin_x)
+	_frame_style.set_content_margin(SIDE_RIGHT, margin_x)
+	_frame_style.set_content_margin(SIDE_TOP, margin_y)
+	_frame_style.set_content_margin(SIDE_BOTTOM, margin_y)
 	title.text = "木箱 · 24 格仓库" if storage_mode else "池塘钓鱼"
 	if not storage_mode:
 		note.text = String(data.get("fishing_note", ""))
 		fish_status.text = String(data.get("fishing_text", ""))
+		var caught_tex: Texture2D = data.get("fishing_icon", null) as Texture2D
+		fish_icon.texture = caught_tex
+		fish_icon.visible = caught_tex != null
+		fish_progress.visible = bool(data.get("fishing_show_progress", false))
 		fish_progress.value = float(data.get("fishing_progress", 0.0))
 		fish_button.text = String(data.get("fishing_button", ""))
+		fish_button.disabled = not bool(data.get("fishing_can_act", true))
+		var is_bite: bool = StringName(data.get("fishing_state", &"idle")) == &"bite"
+		fish_button.add_theme_stylebox_override("normal", _bite_button_style if is_bite else _normal_button_style)
 		return
 	var selected_bag: int = bag.get_selected_items()[0] if not bag.get_selected_items().is_empty() else 0
 	var selected_chest: int = chest.get_selected_items()[0] if not chest.get_selected_items().is_empty() else 0

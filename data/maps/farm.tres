@@ -6,14 +6,14 @@
 script = ExtResource("1_xcx8g")
 id = &"farm"
 display_name = "农田与荒地"
-purpose = "开垦、木石清理、生产扩张"
+purpose = "开垦、木石清理、荒地出货箱"
 layout = &"farm"
-resource_count = 44
+resource_count = 58
 resource_weights = {
 "branch_pile": 3,
 "field_rock": 3,
-"oak_tree": 2,
-"pasture_grass": 5,
+"oak_tree": 3,
+"pasture_grass": 7,
 "sapling": 2,
 "small_stone": 5,
 "stump": 2,

@@ -17,8 +17,9 @@ const FRAME_RIGHT: int = 3
 ## 距离路点小于这个值就认为到了
 const ARRIVE_EPSILON: float = 2.0
 ## 按实际位移推进步态，慢走不会原地快速踏步；每四拍完成一次左右脚循环。
-const WALK_STEP_DISTANCE: float = 3.5
+const WALK_STEP_DISTANCE: float = 5.5
 const WALK_COLUMNS: Array[int] = [1, 0, 2, 0]
+const NpcAnimator := preload("res://scripts/presentation/npc_behavior_animator.gd")
 
 @export var display_name: String = "村民"
 ## 好感度用的唯一 id（留空则不参与好感系统）
@@ -44,6 +45,8 @@ var _rng := RandomNumberGenerator.new()
 var _facing: int = FRAME_DOWN
 var _walk_distance: float = 0.0
 var _walking: bool = false
+var _last_velocity: Vector2 = Vector2.ZERO
+var _animator := NpcAnimator.new()
 var quest_options: Callable
 var quest_response: Callable
 
@@ -54,8 +57,23 @@ func _ready() -> void:
 	add_to_group(&"world_actor")
 	frame = FRAME_DOWN
 	_rng.seed = hash(display_name) if not display_name.is_empty() else 1
+	var profile_id: StringName = npc_id if npc_id != &"" else StringName(scene_file_path.get_file().get_basename())
+	_animator.bind(self, profile_id)
 	# 导航节点在 Farm 上，用 call_deferred 避免 _ready 顺序问题。
 	_bind_nav.call_deferred()
+
+
+func _process(delta: float) -> void:
+	if stationary:
+		return
+	_animator.tick_walker(delta, _last_velocity, _walking, _is_interrupted(), _set_idle_facing)
+
+
+func _set_idle_facing(dir_row: int) -> void:
+	if _walking or _is_interrupted():
+		return
+	_facing = clampi(dir_row, FRAME_DOWN, FRAME_RIGHT)
+	frame_coords = Vector2i(0, _facing)
 
 
 func _bind_nav() -> void:
@@ -136,14 +154,26 @@ func _follow_path(delta: float) -> void:
 		_stop_walking()
 		return
 	_update_facing(to_target)
-	global_position += to_target.normalized() * distance
+	var step_dir: Vector2 = to_target.normalized()
+	_last_velocity = step_dir * maxf(move_speed, 0.0)
+	global_position += step_dir * distance
 	_walking = true
 	_walk_distance = fposmod(_walk_distance + distance, WALK_STEP_DISTANCE * WALK_COLUMNS.size())
 	frame_coords = Vector2i(WALK_COLUMNS[int(_walk_distance / WALK_STEP_DISTANCE)], _facing)
 
 
 func _update_facing(direction: Vector2) -> void:
-	if absf(direction.x) >= absf(direction.y):
+	var ax: float = absf(direction.x)
+	var ay: float = absf(direction.y)
+	# 对角移动时增加 1.5px 迟滞，防止贴近路点时左右/上下朝向单帧闪烁。
+	if _walking and absf(ax - ay) < 1.5:
+		if _facing in [FRAME_LEFT, FRAME_RIGHT] and ax > 0.01:
+			_facing = FRAME_RIGHT if direction.x > 0.0 else FRAME_LEFT
+			return
+		if _facing in [FRAME_UP, FRAME_DOWN] and ay > 0.01:
+			_facing = FRAME_DOWN if direction.y > 0.0 else FRAME_UP
+			return
+	if ax >= ay:
 		_facing = FRAME_RIGHT if direction.x > 0.0 else FRAME_LEFT
 	else:
 		_facing = FRAME_DOWN if direction.y > 0.0 else FRAME_UP
@@ -151,6 +181,7 @@ func _update_facing(direction: Vector2) -> void:
 
 func _stop_walking() -> void:
 	_walking = false
+	_last_velocity = Vector2.ZERO
 	_walk_distance = 0.0
 	frame_coords = Vector2i(0, _facing)
 
@@ -182,6 +213,13 @@ func interact(_cell: Vector2i) -> void:
 	var panel := get_tree().current_scene.get_node_or_null("UI/DialoguePanel")
 	if panel == null:
 		return
+	if not stationary:
+		var player := get_tree().get_first_node_in_group(&"player") as Node2D
+		if player != null:
+			_walking = false
+			_update_facing(player.global_position - global_position)
+			_stop_walking()
+	_animator.trigger_greeting()
 	_record_talk()
 	var options: Array = []
 	if dialogue != null:

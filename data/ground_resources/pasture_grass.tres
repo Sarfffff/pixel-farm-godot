@@ -11,4 +11,4 @@ texture = ExtResource("2_x3ry1")
 visual_scale = 0.85
 tool_hint = "收割"
 planned_drop = &"hay"
-region_tags = Array[StringName]([&"farm", &"village", &"wetland"])
+region_tags = Array[StringName]([&"farm", &"village", &"countryside", &"orchard_ranch", &"wetland", &"meadow"])

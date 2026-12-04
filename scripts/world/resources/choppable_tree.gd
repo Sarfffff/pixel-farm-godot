@@ -87,9 +87,9 @@ func _chop_stump(direction: Vector2i) -> void:
 func _leave_stump() -> void:
 	_falling = false
 	rotation = 0.0
-	# 使用同一图集中已有的树桩，避免裁切树根成为一条平面色块。
-	region_rect = Rect2(48 if hits_required == 2 else 64, 32, 16, 16)
-	offset = Vector2(0, -8)
+	# 使用同一图集中的原生 32×32 树桩，1:1 像素不模糊。
+	region_rect = Rect2(0 if hits_required == 2 else 32, 64, 32, 32)
+	offset = Vector2(0, -15)
 	var body := get_node_or_null("Body") as StaticBody2D
 	if body != null:
 		body.collision_layer = 1

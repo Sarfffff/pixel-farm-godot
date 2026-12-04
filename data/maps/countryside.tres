@@ -1,0 +1,21 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/world_region_data.gd" id="1_80x2s"]
+
+[resource]
+script = ExtResource("1_80x2s")
+id = &"countryside"
+display_name = "梯田农庄"
+purpose = "风车农舍、围栏作物行、水渠与出货箱"
+layout = &"countryside"
+seed_value = 20261407
+resource_count = 56
+resource_weights = {
+"oak_tree": 3,
+"pasture_grass": 8,
+"pink_flower": 4,
+"reeds": 5,
+"twig": 2,
+"wild_root": 7,
+"willow_tree": 3
+}

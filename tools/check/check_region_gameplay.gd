@@ -66,7 +66,7 @@ func _exercise() -> void:
 	var wallet: Economy = _main.get_node("Systems/Economy")
 	var save: Node = _main.get_node("Systems/Save")
 	_check(manager.active_region == &"home", "new game starts on the original farm")
-	_check(manager._roots.size() == 7, "six new maps and the original farm share one session")
+	_check(manager._roots.size() == 1 + preload("res://scripts/world/maps/region_layout.gd").REGION_IDS.size(), "all new maps and the original farm share one session")
 	for region: String in manager.ledger.regions:
 		for state: Dictionary in manager.ledger.regions[region].objects.values():
 			_check(bag.definition(StringName(manager.ledger.rules[state.kind].item)) != null, "all resource drops are real inventory definitions")
@@ -180,8 +180,33 @@ func _exercise() -> void:
 	_check(manager.ledger.regions["farm"].drops == drops_before, "unloaded map loot survives a full restart")
 	_check(_main.get_node("Systems/Inventory").to_dict() == expected_bag, "inventory survives a full restart")
 	await _capture("quarry_restored")
-	for area: String in ["farm", "village", "forest", "wetland", "quarry", "beach", "home"]:
-		_check(manager.travel_to(StringName(area)), "all new areas and home can be entered")
+	for area: String in ["farm", "village", "bazaar", "countryside", "orchard_ranch", "harbor_town", "forest", "deep_woods", "wetland", "quarry", "highland", "beach", "meadow", "tidepool", "home"]:
+		_check(manager.travel_to(StringName(area)), "all 14 regions and home can be entered")
+	# 验证新增区域特色玩法（营火休整、蜂箱采蜜、熔炉冶炼、栈桥海钓、古林神龛、快捷出货）
+	var act_bag: Inventory = _main.get_node("Systems/Inventory")
+	var act_wallet: Economy = _main.get_node("Systems/Economy")
+	var act_energy: Node = _main.get_node("Systems/Stamina")
+	act_energy.spend(40)
+	var before_stamina: int = act_energy.value
+	_check(manager.activities.activate("test_campfire", &"campfire", &"forest"), "campfire rest restores stamina")
+	_check(act_energy.value == before_stamina + 30, "campfire adds 30 stamina")
+	_check(not manager.activities.activate("test_campfire", &"campfire", &"forest"), "campfire cannot be used twice on the same day")
+	var coins_before_hive: int = act_wallet.coins
+	_check(manager.activities.activate("test_hive", &"beehive", &"meadow"), "beehive honey harvest works")
+	_check(act_wallet.coins == coins_before_hive + 22, "beehive awards honey coins")
+	_check(not manager.activities.activate("test_hive", &"beehive", &"meadow"), "beehive respects daily limit")
+	act_bag.add_item(&"copper_ore", 3)
+	act_bag.add_item(&"coal", 1)
+	var coins_before_smelt: int = act_wallet.coins
+	_check(manager.activities.activate("test_furnace", &"ore_furnace", &"highland"), "ore furnace smelts copper and coal")
+	_check(act_wallet.coins == coins_before_smelt + 110, "ore furnace pays smelting value")
+	_check(manager.activities.activate("test_fish", &"fishing_spot", &"harbor_town"), "regional fishing spot catches loot")
+	act_bag.add_item(&"red_mushroom", 2)
+	_check(manager.activities.activate("test_shrine", &"forest_shrine", &"deep_woods"), "forest shrine grants blessing and rare seeds")
+	act_bag.add_item(&"shell", 2)
+	var coins_before_ship: int = act_wallet.coins
+	_check(manager.activities.activate("test_bin", &"shipping_bin", &"bazaar"), "bazaar shipping bin sells inventory items")
+	_check(act_wallet.coins > coins_before_ship, "shipping bin deposits coins into existing economy")
 	_check(_main.get_node("Farm").visible and manager.player.interaction == _main.get_node("Farm/Tiller"), "return restores farm visibility and cultivation target")
 	var house: Node = _main.get_node("Systems/HouseManager")
 	house.enter_house(load("res://scenes/world/house_interior.tscn"))

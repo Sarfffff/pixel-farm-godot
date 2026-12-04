@@ -1,0 +1,20 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/world_region_data.gd" id="1_oqtbv"]
+
+[resource]
+script = ExtResource("1_oqtbv")
+id = &"highland"
+display_name = "高地矿脉"
+purpose = "双座熔炉冶炼、三矿坑高阶矿石与营火"
+layout = &"highland"
+seed_value = 20262114
+resource_count = 72
+resource_weights = {
+"boulder": 4,
+"coal_node": 5,
+"copper_node": 7,
+"field_rock": 5,
+"iron_node": 6,
+"pine_tree": 3
+}

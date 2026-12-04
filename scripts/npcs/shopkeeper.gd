@@ -14,15 +14,24 @@ const SPEAKER: String = "杂货铺老板"
 const OPEN_MINUTES: int = 9 * 60
 const CLOSE_MINUTES: int = 17 * 60
 const CLOSED_LINE: String = "今天打烊了，明天 9 点再来吧。"
+const NpcAnimator := preload("res://scripts/presentation/npc_behavior_animator.gd")
 @export var npc_id: StringName = &"shopkeeper"
 
 var quest_options: Callable
 var quest_response: Callable
+var _animator := NpcAnimator.new()
 
 
 func _ready() -> void:
 	add_to_group(&"interactable")
 	frame = 0
+	_animator.bind(self, npc_id)
+
+
+func _process(delta: float) -> void:
+	var player := get_tree().get_first_node_in_group(&"player") as Node2D
+	var nearby: bool = player != null and player_in_range(player)
+	_animator.tick_shopkeeper(delta, nearby)
 
 
 func player_in_range(player: Node2D) -> bool:
@@ -45,6 +54,7 @@ func is_open() -> bool:
 
 
 func interact(_cell: Vector2i) -> void:
+	_animator.trigger_greeting()
 	var panel := get_tree().current_scene.get_node_or_null("UI/DialoguePanel")
 	if panel == null or not panel.has_method(&"open_with"):
 		return

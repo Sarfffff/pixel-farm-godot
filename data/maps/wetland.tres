@@ -6,15 +6,15 @@
 script = ExtResource("1_jgi6c")
 id = &"wetland"
 display_name = "河岸与湿地"
-purpose = "水域、钓点、芦苇和湿地采集"
+purpose = "河岸垂钓、营火歇脚、芦苇柳林采集"
 layout = &"wetland"
-seed_value = 20261407
-resource_count = 42
+seed_value = 20261912
+resource_count = 58
 resource_weights = {
-"brown_mushroom": 2,
-"pasture_grass": 4,
-"reeds": 8,
-"river_pebbles": 4,
-"wild_root": 2,
-"willow_tree": 3
+"brown_mushroom": 3,
+"pasture_grass": 5,
+"reeds": 9,
+"river_pebbles": 5,
+"wild_root": 3,
+"willow_tree": 4
 }

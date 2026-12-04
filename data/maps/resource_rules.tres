@@ -26,6 +26,8 @@ rules = {
 "brown_mushroom": {"tool": "", "hits": 1, "cost": 1, "item": "wild_mushroom", "count": 1, "days": 2},
 "wild_root": {"tool": "", "hits": 1, "cost": 1, "item": "wild_root", "count": 1, "days": 2},
 "berry_bush": {"tool": "", "hits": 1, "cost": 1, "item": "wild_blackberry", "count": 2, "days": 2},
+"raspberry_bush": {"tool": "", "hits": 1, "cost": 1, "item": "wild_raspberry", "count": 2, "days": 2},
+"gooseberry_bush": {"tool": "", "hits": 1, "cost": 1, "item": "wild_gooseberry", "count": 2, "days": 2},
 "reeds": {"tool": "", "hits": 1, "cost": 2, "item": "fiber", "count": 2, "days": 2},
 "shell": {"tool": "", "hits": 1, "cost": 1, "item": "shell", "count": 1, "days": 1},
 "river_pebbles": {"tool": "", "hits": 1, "cost": 1, "item": "stone", "count": 2, "days": 2},

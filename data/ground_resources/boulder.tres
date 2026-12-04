@@ -13,4 +13,4 @@ visual_scale = 0.75
 blocks_movement = true
 tool_hint = "升级石镐"
 planned_drop = &"stone"
-region_tags = Array[StringName]([&"quarry"])
+region_tags = Array[StringName]([&"quarry", &"highland"])

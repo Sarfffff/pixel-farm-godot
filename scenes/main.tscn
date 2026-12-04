@@ -101,6 +101,7 @@ script = ExtResource("46_berry")
 
 [node name="Camera" type="Camera2D" parent="." unique_id=1529148448]
 position = Vector2(472, 166)
+physics_interpolation_mode = 2
 script = ExtResource("1_camera")
 target_path = NodePath("../Farm/World/Player")
 

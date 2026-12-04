@@ -13,4 +13,4 @@ visual_scale = 0.75
 blocks_movement = true
 tool_hint = "升级斧头"
 planned_drop = &"hardwood"
-region_tags = Array[StringName]([&"forest"])
+region_tags = Array[StringName]([&"forest", &"deep_woods"])

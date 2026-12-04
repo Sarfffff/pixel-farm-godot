@@ -13,4 +13,4 @@ visual_scale = 0.75
 blocks_movement = true
 tool_hint = "斧头"
 planned_drop = &"wood"
-region_tags = Array[StringName]([&"wetland"])
+region_tags = Array[StringName]([&"countryside", &"wetland"])
