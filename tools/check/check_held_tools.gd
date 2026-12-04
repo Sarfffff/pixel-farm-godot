@@ -20,6 +20,7 @@ class InteractionStub extends Node:
 
 var _player: CharacterBody2D
 var _sprite: AnimatedSprite2D
+var _held: Sprite2D
 var _interaction: InteractionStub
 var _failures: int = 0
 var _impacts: int = 0
@@ -44,11 +45,13 @@ func _run() -> void:
 	root.add_child(_player)
 	current_scene = _player
 	_sprite = _player.get_node("Sprite") as AnimatedSprite2D
+	_held = _sprite.get_node_or_null("HeldTool") as Sprite2D
 	_interaction = InteractionStub.new()
 	root.add_child(_interaction)
 	_player.interaction = _interaction
 	_player.use_requested.connect(_on_impact)
 	_check(_sprite.animation == &"idle_down" and _player.current_tool == &"hoe", "default tool is selected without a carry overlay")
+	_check(_held != null and _held.visible and _held.texture != null, "held tool visual mounts under Player/Sprite and shows default hoe")
 	_check_assets()
 	await _check_movement_and_switching()
 	await _check_action_transitions()
@@ -102,10 +105,14 @@ func _check_movement_and_switching() -> void:
 			_player._unhandled_input(event)
 			_check(_player.current_tool == tool, "number selects tool")
 			_check(_sprite.animation == StringName("idle_%s" % facing), "tool selection keeps natural idle")
+			_check(_held != null and _held.visible and _held.texture != null, "held tool visual displays selected tool while idle")
+			_check(_held != null and _held.show_behind_parent == (facing == &"up"), "held tool layers behind body only when facing up")
+			_check(_held != null and _held.flip_h == (facing == &"left"), "held tool horizontal flip matches facing")
 			Input.action_press(MOVEMENT[direction_index])
 			await create_timer(0.10).timeout
 			_check(_player.velocity.length() > 0.0, "selected tools do not block movement")
 			_check(_sprite.animation == StringName("walk_%s" % facing), "all tools use natural walking")
+			_check(_held != null and _held.visible, "held tool stays visible while walking")
 			_sprite.set_frame_and_progress(2, 0.35)
 			_player._select_tool(tool_index + 1)
 			_check(_sprite.frame == 2 and is_equal_approx(_sprite.frame_progress, 0.35), "switch preserves walking phase")
@@ -139,6 +146,7 @@ func _check_action_transitions() -> void:
 			_player._start_action()
 			var action_tool: StringName = &"hoe" if tool == &"seeds" else tool
 			_check(_player.is_acting and _sprite.animation == StringName("%s_%s" % [action_tool, facing]), "original use action remains separate")
+			_check(_held != null and not _held.visible, "held tool hides during tool use animation to avoid double-tool overlap")
 			_player._select_tool(tool_index + 1)
 			_check(_player.current_tool == tool, "use action prevents appearance switching")
 			await create_timer(0.05).timeout
@@ -146,6 +154,7 @@ func _check_action_transitions() -> void:
 			await create_timer(0.70).timeout
 			_check(not _player.is_acting, "use action finishes")
 			_check(_sprite.animation == StringName("idle_%s" % facing) and _player.current_tool == tool, "recovery puts away tool without changing selection")
+			_check(_held != null and _held.visible, "held tool restores cleanly after action finishes")
 			_check(_player.position == position, "natural movement and action origins do not drift")
 			var expected_frame: int = 3 if tool == &"stone_pickaxe" else (1 if tool == &"watering_can" else 2)
 			_check(_impacts == before + 1 and _impact_tool == tool and _impact_frame == expected_frame, "original single-hit timing preserved")

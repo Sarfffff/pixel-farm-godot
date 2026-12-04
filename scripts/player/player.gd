@@ -12,6 +12,7 @@ const ACCELERATION: float = 900.0
 const FRICTION: float = 1100.0
 const TOOLS: Array[StringName] = [&"hoe", &"watering_can", &"seeds", &"axe", &"stone_pickaxe"]
 const MotionRig := preload("res://scripts/presentation/character_motion_rig.gd")
+const HeldTool := preload("res://scripts/presentation/held_tool_visual.gd")
 const ParticleFx := preload("res://scripts/presentation/world_particle_fx.gd")
 const BLINK_SHEET: Texture2D = preload("res://assets/textures/characters/farmer_blink_v4.png")
 ## 工具 -> 动作动画前缀。素材里还没有单独的播种帧，先复用锄地的弯腰动作。
@@ -39,6 +40,7 @@ var _inventory: Inventory
 ## 距离上一声脚步已经走过的像素
 var _step_travel: float = 0.0
 var _motion_rig := MotionRig.new()
+var _held_tool := HeldTool.new()
 
 
 func _ready() -> void:
@@ -46,7 +48,9 @@ func _ready() -> void:
 	_sprite.animation_finished.connect(_on_sprite_animation_finished)
 	_motion_rig.bind(_sprite, 14.0)
 	_motion_rig.bind_blink(BLINK_SHEET)
+	_held_tool.bind(_sprite)
 	_update_animation(false)
+	_refresh_held_tool(false)
 	_bind_inventory.call_deferred()
 
 
@@ -57,13 +61,44 @@ func _process(delta: float) -> void:
 		&"left": facing_row = 2
 		&"right": facing_row = 3
 	_motion_rig.update(delta, velocity, is_acting, WALK_SPEED, _sprite.frame, facing_row)
+	_held_tool.update(delta, _facing, is_acting, not is_acting and velocity.length() > 2.5, _sprite.frame)
 
 
 func _bind_inventory() -> void:
 	_inventory = get_tree().get_first_node_in_group(&"inventory") as Inventory
 	if _inventory != null:
 		_inventory.active_item_changed.connect(_sync_active_item)
+		_inventory.changed.connect(_on_inventory_or_upgrade_changed)
+		_inventory.hotbar_changed.connect(_on_inventory_or_upgrade_changed)
 		_sync_active_item()
+	var upgrades := get_tree().get_first_node_in_group(&"upgrades")
+	if upgrades != null and upgrades.has_signal(&"changed"):
+		upgrades.changed.connect(_on_inventory_or_upgrade_changed)
+	_refresh_held_tool(false)
+
+
+func _on_inventory_or_upgrade_changed() -> void:
+	_refresh_held_tool(true)
+
+
+func _refresh_held_tool(trigger_pop: bool = true) -> void:
+	var held_id: StringName = &""
+	if _inventory != null:
+		var active_id: StringName = _inventory.active_item()
+		var item: ItemData = _inventory.definition(active_id)
+		if item != null:
+			if item.category == &"tool" and TOOLS.has(item.id):
+				if item.id == &"watering_can":
+					var upgrades := get_tree().get_first_node_in_group(&"upgrades") if is_inside_tree() else null
+					held_id = &"copper_watering_can" if (upgrades != null and upgrades.watering_level > 0) else &"watering_can"
+				else:
+					held_id = item.id
+			elif item.category == &"seed" and _inventory.count_of(active_id) > 0:
+				held_id = active_id if HeldTool.FRAME_BY_ID.has(active_id) else &"seeds"
+	else:
+		held_id = current_tool if current_tool != &"none" else &""
+	_held_tool.set_held_id(held_id, trigger_pop)
+	_held_tool.update(0.0, _facing, is_acting, not is_acting and velocity.length() > 2.5, _sprite.frame)
 
 
 func _sync_active_item(_id: StringName = &"") -> void:
@@ -80,6 +115,7 @@ func _sync_active_item(_id: StringName = &"") -> void:
 		current_tool = next_tool
 		_update_animation(velocity.length_squared() > 0.01 and not input_locked)
 		tool_changed.emit(current_tool)
+	_refresh_held_tool(true)
 
 
 func _physics_process(delta: float) -> void:
@@ -176,6 +212,7 @@ func face_direction(direction: StringName) -> void:
 	if direction in [&"up", &"down", &"left", &"right"] and not is_acting:
 		_facing = direction
 		_update_animation(false)
+		_held_tool.update(0.0, _facing, is_acting, false, _sprite.frame)
 
 
 func _refresh_modal_lock() -> void:
@@ -225,6 +262,7 @@ func _select_tool(index: int) -> void:
 		current_tool = next_tool
 		_update_animation(velocity.length_squared() > 0.01 and not input_locked)
 		tool_changed.emit(current_tool)
+		_refresh_held_tool(true)
 
 
 func _select_hotbar(index: int) -> void:
@@ -249,8 +287,10 @@ func cancel_action() -> void:
 	_impact_sent = true
 	velocity = Vector2.ZERO
 	_motion_rig.reset()
+	_held_tool.reset()
 	_sync_active_item()
 	_update_animation(false)
+	_refresh_held_tool(false)
 
 
 func _start_action() -> void:
@@ -267,6 +307,7 @@ func _start_action() -> void:
 	is_acting = true
 	velocity = Vector2.ZERO
 	_motion_rig.trigger_squash(-0.05)
+	_held_tool.update(0.0, _facing, true, false, _sprite.frame)
 	action_started.emit(_action_tool, _action_cell)
 	_sprite.play(StringName("%s_%s" % [ACTION_ANIMATION.get(_action_tool, _action_tool), _facing]))
 
@@ -352,6 +393,7 @@ func _on_sprite_animation_finished() -> void:
 		is_acting = false
 		_sync_active_item()
 		_update_animation(false)
+		_refresh_held_tool(false)
 
 
 ## 按"走过的距离"而不是固定计时触发脚步：走快走慢节奏都对，
