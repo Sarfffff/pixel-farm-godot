@@ -67,7 +67,7 @@ func _physics_process(_delta: float) -> void:
 	_hint.text = text
 	_hint_panel.visible = visible and not text.is_empty() and not _tip_panel.visible
 	_hint_panel.reset_size()
-	_hint_panel.position = Vector2(roundf((get_viewport_rect().size.x - _hint_panel.size.x) * 0.5), get_global_rect().position.y - _hint_panel.size.y - 4)
+	_hint_panel.position = Vector2(roundf((get_viewport_rect().size.x - _hint_panel.size.x) * 0.5), get_global_rect().position.y - _hint_panel.size.y - 2)
 
 
 func _on_slot_selected(index: int) -> void:
@@ -113,38 +113,40 @@ func _show_tip(index: int) -> void:
 
 
 func _position_tip() -> void:
-	_tip_panel.position = Vector2(roundf((get_viewport_rect().size.x - _tip_panel.size.x) * 0.5), get_global_rect().position.y - _tip_panel.size.y - 4)
+	_tip_panel.position = Vector2(roundf((get_viewport_rect().size.x - _tip_panel.size.x) * 0.5), get_global_rect().position.y - _tip_panel.size.y - 2)
 
 
 func _label() -> Label:
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_override("font", get_theme_font("font"))
-	label.add_theme_font_size_override("font_size", 6)
+	label.add_theme_font_size_override("font_size", 5)
 	label.add_theme_color_override("font_color", Color("4b3527"))
 	return label
 
 
 func _build_ui() -> void:
 	_hint = _label()
-	_hint_panel = _wrap(_hint)
+	_hint.add_theme_color_override("font_color", Color("f8ecd0"))
+	_hint_panel = _wrap(_hint, &"HudPill")
 	_tip = _label()
 	# 隐藏的Label尚未经过Container布局，先给定换行宽度，避免首次按零宽逐字计算高度。
 	_tip.custom_minimum_size.x = TIP_TEXT_WIDTH
 	_tip.size.x = TIP_TEXT_WIDTH
 	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tip_panel = _wrap(_tip)
+	_tip_panel = _wrap(_tip, &"HudCard")
 	_tip_panel.resized.connect(_position_tip)
 	_tool_name = _label()
 	_tool_name.add_theme_color_override("font_color", Color("fff1d0"))
-	_tool_name.add_theme_color_override("font_outline_color", Color("47334f"))
+	_tool_name.add_theme_color_override("font_outline_color", Color("3a291f"))
 	_tool_name.add_theme_constant_override("outline_size", 1)
 	get_parent().add_child.call_deferred(_tool_name)
 
 
-func _wrap(label: Label) -> PanelContainer:
+func _wrap(label: Label, variation: StringName = &"HudCard") -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.theme = theme
+	panel.theme_type_variation = variation
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(label)
 	panel.hide()

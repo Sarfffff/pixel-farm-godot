@@ -66,7 +66,9 @@ func _exercise() -> void:
 	var wallet: Economy = _main.get_node("Systems/Economy")
 	var save: Node = _main.get_node("Systems/Save")
 	_check(manager.active_region == &"home", "new game starts on the original farm")
-	_check(manager._roots.size() == 1 + preload("res://scripts/world/maps/region_layout.gd").REGION_IDS.size(), "all new maps and the original farm share one session")
+	_check(manager.loaded_region_count() == 0 and manager._roots.size() == 1, "external scenes are not pre-instantiated at startup")
+	_check(manager.ledger.regions.size() == preload("res://scripts/world/maps/region_layout.gd").REGION_IDS.size(), "all 14 regions register lightweight resource ledgers at startup")
+	_check(manager.region_catalog().size() == 1 + preload("res://scripts/world/maps/region_layout.gd").REGION_IDS.size(), "world map catalog exposes all 15 playable areas")
 	for region: String in manager.ledger.regions:
 		for state: Dictionary in manager.ledger.regions[region].objects.values():
 			_check(bag.definition(StringName(manager.ledger.rules[state.kind].item)) != null, "all resource drops are real inventory definitions")
@@ -146,6 +148,7 @@ func _exercise() -> void:
 	while int(manager.ledger.object(&"farm", tree).hits) > 0: manager.harvest.hit(&"farm", tree, &"axe")
 	_check(actor._try_interact() and bag.count_of(&"wood") == wood_before_tree + 6, "large tree drops at its base within pickup reach")
 	_check(manager.travel_to(&"quarry"), "quarry is a playable destination")
+	_check(manager.loaded_region_count() == 1 and manager._roots.has("quarry") and not manager._roots.has("farm"), "cross-scene travel loads quarry and unloads previous farm scene")
 	var ore: String = _find(manager, "copper_node")
 	_approach(manager, ore)
 	_check(manager.harvest.hit(&"quarry", ore, &"stone_pickaxe"), "registered ore can be mined")
@@ -182,6 +185,15 @@ func _exercise() -> void:
 	await _capture("quarry_restored")
 	for area: String in ["farm", "village", "bazaar", "countryside", "orchard_ranch", "harbor_town", "forest", "deep_woods", "wetland", "quarry", "highland", "beach", "meadow", "tidepool", "home"]:
 		_check(manager.travel_to(StringName(area)), "all 14 regions and home can be entered")
+	_check(manager.loaded_region_count() == 0 and manager._roots.size() == 1, "returning home unloads external scene")
+	# 验证世界地图面板打开与跨场景异步加载跳转
+	var world_map: Control = _main.get_node("UI/WorldMapPanel")
+	world_map.set_open(true)
+	_check(world_map.visible, "world map modal opens cleanly")
+	world_map.travel_requested.emit(&"bazaar")
+	await create_timer(0.6).timeout
+	_check(not world_map.visible and manager.active_region == &"bazaar" and manager.loaded_region_count() == 1, "world map triggers async cross-scene travel into bazaar")
+	_check(manager.travel_to(&"home"), "return home after world map travel")
 	# 验证新增区域特色玩法（营火休整、蜂箱采蜜、熔炉冶炼、栈桥海钓、古林神龛、快捷出货）
 	var act_bag: Inventory = _main.get_node("Systems/Inventory")
 	var act_wallet: Economy = _main.get_node("Systems/Economy")

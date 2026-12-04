@@ -46,6 +46,8 @@ const DeviceStoragePresenter := preload("res://scripts/ui/presenters/device_stor
 const PlacementPreview := preload("res://scripts/world/interactions/placement_preview.gd")
 const FarmPlacementAdapter := preload("res://scripts/placement/farm_placement_adapter.gd")
 const StoryWorldAdapter := preload("res://scripts/events/story_world_adapter.gd")
+const WorldMapPanel := preload("res://scripts/ui/panels/world_map_panel.gd")
+const WorldMapPresenter := preload("res://scripts/ui/presenters/world_map_presenter.gd")
 ## 配方技能门槛只存在于组合根，不复制进配方资源或第二套解锁账本。
 const RECIPE_SKILL_GATE := {
 	&"wood_fence": [&"foraging", 1],
@@ -82,6 +84,8 @@ var _placement_preview: Node2D
 var _placement_input: Node2D
 var _placement_adapter: RefCounted
 var _story_adapter: RefCounted
+var _world_map_panel: Control
+var _world_map_presenter: RefCounted
 
 
 func _ready() -> void:
@@ -142,6 +146,12 @@ func _ready() -> void:
 			var order_panel := get_node_or_null("UI/OrderPanel")
 			if order_panel != null and order_panel.has_method(&"set_open"): order_panel.set_open(true)
 	)
+	_world_map_panel = WorldMapPanel.new()
+	_world_map_panel.name = "WorldMapPanel"
+	get_node("UI").add_child(_world_map_panel)
+	modals.register_panel(_world_map_panel)
+	_world_map_presenter = WorldMapPresenter.new()
+	_world_map_presenter.configure(_world_map_panel, regions)
 	player.action_started.connect(regions.begin_tool_action)
 	player.use_requested.connect(regions.commit_tool_action)
 	daily_cycle.on_begin_day(regions.begin_day)
@@ -348,6 +358,8 @@ func _exit_tree() -> void:
 	if crafts != null: crafts.release()
 	if is_instance_valid(_skill_presenter): _skill_presenter.dispose()
 	_skill_presenter = null
+	if _world_map_presenter != null: _world_map_presenter.dispose()
+	_world_map_presenter = null
 	if is_instance_valid(_storage_presenter):
 		if _storage_presenter.manage_requested.is_connected(_on_manage_device):
 			_storage_presenter.manage_requested.disconnect(_on_manage_device)

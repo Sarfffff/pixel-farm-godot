@@ -8,7 +8,7 @@ extends Camera2D
 @export var world_bounds: Rect2 = Rect2(0.0, 0.0, 640.0, 480.0)
 ## 目标点相对脚底的偏移，避免角色贴屏幕下缘。
 @export var focus_offset: Vector2 = Vector2(0.0, -10.0)
-@export var default_zoom: float = 1.5
+@export var default_zoom: float = 1.25
 @export var min_zoom: float = 1.0
 @export var max_zoom: float = 2.0
 @export var zoom_step: float = 0.125
@@ -19,7 +19,7 @@ const PREFERENCES: String = "user://display_preferences.cfg"
 
 var _target: Node2D
 var _look_ahead: Vector2 = Vector2.ZERO
-var _desired_zoom: float = 1.5
+var _desired_zoom: float = 1.25
 var _zoom_tween: Tween
 
 

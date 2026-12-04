@@ -69,7 +69,7 @@ func _on_stamina_changed(value: int) -> void:
 	var full: Vector2 = _bar_back.size
 	if full.y <= 0.0:
 		# 第一帧布局还没算完，先按场景里写死的高度兜底。
-		full = Vector2(81, 4)
+		full = Vector2(70, 3)
 	_stamina_fill.size = Vector2(floorf((full.x - 2.0) * ratio), full.y - 2.0)
 	_stamina_fill.position = _bar_back.position + Vector2.ONE
 	if ratio >= 0.5:
